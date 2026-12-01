@@ -12,6 +12,14 @@
       z-index: 1; padding: .65em 1.2em; border: 1px solid #cfadc6; border-radius: 2em; background: #fff6fa;
       font: 600 18px system-ui; color: #4b3757; cursor: pointer;
     }
+    #hud { position: fixed; z-index: 2; top: 1rem; left: 1rem; right: 1rem; display: flex; gap: .6rem; flex-wrap: wrap; align-items: start; color: #f7eaf3; font: 14px system-ui; }
+    #hud button, #hud summary, #hud output, #hud label { border: 1px solid #796478; background: #241e2a; border-radius: .6rem; padding: .55rem .7rem; color: inherit; }
+    #hud button, #hud summary { cursor: pointer; }
+    #hud details > div { display: grid; gap: .45rem; margin-top: .4rem; }
+    #media-stage { position: fixed; z-index: 1; inset: 4.8rem 1rem 5.5rem; background: #16121b; border: 1px solid #796478; border-radius: .8rem; overflow: hidden; }
+    #media-stage video, #media-stage iframe { width: 100%; height: 100%; object-fit: contain; border: 0; }
+    #voice-level { max-width: 5rem; align-self: center; accent-color: #df9bcb; }
+    #hud-notice { max-width: min(26rem, 90vw); max-height: 30vh; overflow: auto; white-space: pre-wrap; }
   </style>
   <script type="importmap">
     {
@@ -24,6 +32,27 @@
   </script>
 </head>
 <body>
+  <header id="hud">
+    <output id="assistant-status">Starting</output>
+    <meter id="voice-level" min="0" max="1" value="0" aria-label="Riruru voice level"></meter>
+    <details>
+      <summary>Display</summary>
+      <div>
+        <button id="show-avatar">Show avatar</button>
+        <label>Local video <input id="local-video" type="file" accept="video/*"></label>
+        <button id="show-screen">Share screen</button>
+        <button id="show-camera">Show camera</button>
+        <label>Analyze shared screen every 5 minutes <input id="watch-screen" type="checkbox" disabled></label>
+        <label>Greet on camera presence <input id="watch-presence" type="checkbox" disabled></label>
+        <label>Local image <input id="local-image" type="file" accept="image/*"></label>
+        <label>Vision <select id="vision-task"><option value="describe">Describe scene</option><option value="read">Read text</option><option value="character">Identify anime character</option><option value="enroll">Enroll my face (local)</option><option value="recognize">Recognize my face</option></select></label>
+        <button id="inspect-frame" disabled>Analyze current frame</button>
+        <label>Theme <input id="theme-color" type="color" value="#574052"></label>
+      </div>
+    </details>
+    <output id="hud-notice" hidden></output>
+  </header>
+  <section id="media-stage" aria-label="Video or live preview" hidden></section>
   <button id="start" disabled>Loading…</button>
   <audio id="voice"></audio>
 
@@ -32,6 +61,7 @@
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
     import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
+    import { setupHud } from './hud.js';
 
     const params = new URLSearchParams(location.search);
     const lite = params.get('lite') === '1';
@@ -45,6 +75,7 @@
     }
     resizeRenderer();
     document.body.appendChild(renderer.domElement);
+    const hud = setupHud(renderer.domElement);
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 20);
@@ -101,6 +132,7 @@
     audioCtx.createMediaElementSource(voice).connect(analyser);
     analyser.connect(audioCtx.destination);
     const samples = new Float32Array(analyser.fftSize);
+    const spectrum = new Uint8Array(analyser.frequencyBinCount);
 
     function loudness() {
       analyser.getFloatTimeDomainData(samples);
@@ -110,16 +142,30 @@
     }
 
     // ── Ask Python for her next line, tell it when she is done ──
-    voice.onended = voice.onerror = () => fetch('/done', { method: 'POST' });
+    function reportVoice(id, state) {
+      const query = new URLSearchParams({ id, state });
+      return fetch('/done?' + query, { method: 'POST' }).catch(() => {});
+    }
 
     async function checkForVoice() {
       try {
-        const { audio } = await (await fetch('/next')).json();
+        const { audio, id } = await (await fetch('/next', { cache: 'no-store' })).json();
         if (audio) {
+          voice.onended = () => reportVoice(id, 'finished');
+          voice.onerror = () => reportVoice(id, 'failed');
           voice.src = audio;
-          await voice.play();
+          try {
+            await voice.play();
+            await reportVoice(id, 'playing');
+          } catch {
+            await reportVoice(id, 'failed');
+          }
         }
-      } catch { /* Python is not running; keep asking */ }
+      } catch {
+        if (polling) start.textContent = 'Connecting audio…';
+        return;
+      }
+      start.textContent = 'Audio ready · Greet Riruru';
     }
 
     // Browsers only allow sound after a click, so wait for one.
@@ -127,18 +173,32 @@
     const bone = name => vrm.humanoid.getNormalizedBoneNode(name);
     const head = bone('head');
     const chest = bone('chest') ?? bone('spine');
+    const eyes = [bone('leftEye'), bone('rightEye')].filter(Boolean);
+    const mood = { tilt: 0, pitch: 0, gazeX: 0, gazeY: 0, posture: 0 };
+    const expression = { happy: 0, sad: 0, angry: 0, relaxed: 0, surprised: 0 };
+    let glance = 0;
+    let nextGlance = 2;
     let greetingTime = -10;
     let elapsed = 0;
     let nextBlink = 2;
     start.disabled = false;
     start.textContent = 'Greet Riruru';
     let polling = false;
-    start.onclick = () => {
+    start.onclick = async () => {
       greetingTime = elapsed;
-      audioCtx.resume();
+      try {
+        await audioCtx.resume();
+      } catch {
+        start.textContent = 'Retry audio';
+        return;
+      }
       if (!polling) {
-        setInterval(checkForVoice, 250);
         polling = true;
+        async function poll() {
+          await checkForVoice();
+          setTimeout(poll, 250);
+        }
+        poll();
       }
     };
 
@@ -155,22 +215,45 @@
       const age = elapsed - greetingTime;
       const greeting = THREE.MathUtils.smoothstep(age, 0, 0.5) *
         (1 - THREE.MathUtils.smoothstep(age, 1.4, 2.3));
-      if (chest) chest.rotation.x = 0.017 * Math.sin(elapsed * 1.8);
-      head.rotation.z = 0.035 * Math.sin(elapsed * 0.8) + 0.16 * greeting;
+      for (const part of Object.keys(mood)) {
+        mood[part] = THREE.MathUtils.damp(mood[part], hud.emotion[part] ?? 0, 4, dt);
+      }
+      for (const name of Object.keys(expression)) {
+        const target = hud.emotion.face?.[name] ?? 0;
+        expression[name] = THREE.MathUtils.damp(expression[name], target, 5, dt);
+        vrm.expressionManager.setValue(name, name === 'happy' ? Math.max(greeting * 0.65, expression[name]) : expression[name]);
+      }
+      if (elapsed >= nextGlance) {
+        glance = (Math.random() - 0.5) * 0.13;
+        nextGlance = elapsed + 1.5 + Math.random() * 3;
+      }
+      for (const eye of eyes) {
+        eye.rotation.x = THREE.MathUtils.damp(eye.rotation.x, mood.gazeY, 12, dt);
+        eye.rotation.y = THREE.MathUtils.damp(eye.rotation.y, mood.gazeX + glance, 12, dt);
+      }
+      if (chest) chest.rotation.x = mood.posture + 0.017 * Math.sin(elapsed * 1.8);
+      head.rotation.z = mood.tilt + 0.035 * Math.sin(elapsed * 0.8) + 0.16 * greeting;
       head.rotation.y = 0.055 * Math.sin(elapsed * 0.59);
-      head.rotation.x = voice.paused ? 0 : 0.035 * Math.sin(elapsed * 5);
+      head.rotation.x = mood.pitch + (voice.paused ? 0 : 0.035 * Math.sin(elapsed * 5));
       const blinkAge = elapsed - nextBlink;
       const blink = Math.max(0, 1 - Math.abs(blinkAge - 0.09) / 0.09);
       if (blinkAge > 0.18) nextBlink = elapsed + 2.6 + Math.random() * 2.2;
-      vrm.expressionManager.setValue('blink', blink);
-      vrm.expressionManager.setValue('happy', greeting * 0.65);
+      vrm.expressionManager.setValue('blink', Math.max(blink, expression.relaxed * 0.18));
       const level = loudness();
+      hud.voiceLevel.value = Math.min(1, level * 6);
       loudest = Math.max(0.05, loudest * 0.995, level);
       mouth += (level / loudest - mouth) * 0.5;  // smoothed so it does not flicker
-      vrm.expressionManager.setValue('aa', mouth);
+      analyser.getByteFrequencyData(spectrum);
+      const energy = (hz) => spectrum[Math.round(hz * analyser.fftSize / audioCtx.sampleRate)] / 255;
+      const rounded = THREE.MathUtils.clamp(0.5 + energy(450) - energy(1800), 0, 1);
+      vrm.expressionManager.setValue('aa', mouth * (0.74 - rounded * 0.45));
+      vrm.expressionManager.setValue('oh', mouth * rounded * 0.48);
+      vrm.expressionManager.setValue('ee', mouth * (1 - rounded) * 0.35);
+      if (hud.state === 'Thinking') head.rotation.y += 0.11;
+      if (hud.state.startsWith('Listening')) head.rotation.x -= 0.05;
       vrm.update(dt);
       controls.update();  // runs the glide
-      renderer.render(scene, camera);
+      if (!hud.mediaVisible) renderer.render(scene, camera);
     });
   </script>
 </body>

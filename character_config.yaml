@@ -10,6 +10,9 @@
 # The old llama-3.3-70b-versatile model was retired by Groq on 2026-08-16.
 # Groq's primary replacement is openai/gpt-oss-120b.
 model: openai/gpt-oss-120b
+fallback_models: [openai/gpt-oss-20b]
+# Set a city to skip approximate IP location for "weather" without a city name.
+home_city: ""
 history_file: chat_history.json  # delete this file to make her forget the chat
 system_prompt: |
   You are a helpful assistant named Riruru.

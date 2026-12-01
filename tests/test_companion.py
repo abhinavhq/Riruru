@@ -1,0 +1,177 @@
+"""Regression tests for Riruru's command routing and local playback protocol."""
+import json
+import os
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.request
+from datetime import datetime
+from functools import partial
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+import numpy as np
+
+from riko import actions, asr, desktop, emotions, info, llm, media, memory, viewer, vision, web
+
+
+class CommandTests(unittest.TestCase):
+    def test_emotion_presets_and_dialogue(self):
+        for name in emotions._PRESETS:
+            with self.subTest(name=name):
+                self.assertEqual(llm.respond(f"Show {name}", {})[1], name)
+        with TemporaryDirectory() as folder, patch.object(memory, "DATABASE", Path(folder) / "memory.db"), \
+                patch.object(llm, "ROOT", Path(folder)), patch.object(llm, "_complete", return_value="[emotion: joy] Hi!"):
+            cfg = {"system_prompt": "Riruru", "history_file": "history.json", "text_only": True}
+            self.assertEqual(llm.respond("Hello", cfg), ("Hi!", "joy"))
+            history = json.loads((Path(folder) / "history.json").read_text())
+            self.assertEqual(history[-1]["content"], "Hi!")
+
+    def test_notes_memory_and_reminders(self):
+        with TemporaryDirectory() as folder, patch.object(memory, "DATABASE", Path(folder) / "memory.db"), \
+                patch.object(actions, "NOTES", Path(folder) / "notes.txt"), patch.object(actions, "_notes_written", []):
+            self.assertIn("saved", actions.reply("Take a note: drink water."))
+            self.assertIn("drink water.", actions.reply("Read my notes"))
+            self.assertIn("removed", actions.reply("Undo last note"))
+            self.assertIn("empty", actions.reply("Show notes"))
+            memory.record_turn("My name is Minerva.", "Hello!")
+            self.assertIn("Minerva", memory.reply("Recall memory about Minerva"))
+            self.assertIn("past conversation", memory.reply("Recall a conversation about Minerva"))
+            self.assertIn("Reminder 1", memory.reply("Remind me to stretch in five minutes."))
+            self.assertIn("canceled", memory.reply("Cancel reminder one"))
+            memory.reply("Remind me to drink water in five minutes.")
+            with memory._database() as db:
+                db.execute("UPDATE reminders SET due=?", (datetime.now().timestamp() - 1,))
+            stop = threading.Event()
+            alerts = []
+
+            def notify(title, message):
+                alerts.append((title, message))
+                stop.set()
+
+            memory.notify_loop(notify, stop)
+            self.assertEqual(alerts, [("Reminder", "drink water")])
+            self.assertIn("0 pending", memory.reply("Show reminders"))
+
+    def test_project_reading_and_timer(self):
+        self.assertIn("project files", actions.reply("Find project file README"))
+        self.assertEqual(actions.reply("Summarize project file README.md", lambda text: "summary"), "summary")
+        self.assertIn("supported project", actions.reply("Read project file .env"))
+        with patch.object(actions.threading, "Timer") as timer:
+            self.assertIn("5 minutes", actions.reply("Set a timer for five minutes"))
+            self.assertEqual(timer.call_args.args[0], 300)
+            timer.return_value.start.assert_called_once()
+
+    def test_search_browser_and_media(self):
+        with patch.object(web, "_search", return_value=[("Example", "https://example.com", "")]), \
+                patch.object(web, "_last_results", []), patch.object(web, "_public_addresses"), \
+                patch.object(web, "_open_in", return_value="Opened") as opener, \
+                patch.object(web, "_read_page", return_value=("https://example.com", "Example Domain")):
+            self.assertIn("one result", web.reply("Search for example", None))
+            self.assertEqual(web.reply("Open first result in Firefox", None), "Opened")
+            opener.assert_called_with("firefox", "https://example.com")
+            self.assertIn("extracted", web.reply("Extract the text from result one", None))
+            self.assertEqual(web.reply("Search for tea on Bing in Edge", None), "Opened")
+            opener.assert_called_with("edge", "https://www.bing.com/search?q=tea")
+        with patch.object(viewer, "display") as display:
+            self.assertIn("HUD", media.reply("Play video https://youtu.be/dQw4w9WgXcQ"))
+            display.assert_called_with("youtube", "dQw4w9WgXcQ", "YouTube")
+            media.reply("Stop video")
+            display.assert_called_with("avatar")
+
+    def test_info_and_whatsapp(self):
+        with patch.object(info, "_json", side_effect=[
+            {"results": [{"name": "Mumbai", "latitude": 1, "longitude": 2}]},
+            {"current": {"weather_code": 0, "temperature_2m": 25, "apparent_temperature": 26,
+                         "relative_humidity_2m": 80, "wind_speed_10m": 6, "time": "today"}},
+        ]):
+            self.assertIn("25 degrees", info.reply("Weather in Mumbai", {}))
+        self.assertEqual(info._rsi(list(range(25))), 100)
+        with patch.object(web, "_open_in", return_value="Opened") as opener, \
+                patch.dict(os.environ, {"RIRURU_WHATSAPP_CONTACTS": '{"Mom":"+919000000000"}'}):
+            self.assertEqual(info.reply("Directions to Mumbai Airport", {}), "Opened")
+            self.assertIn("destination=Mumbai+Airport", opener.call_args.args[1])
+            self.assertIn("press Send", info.reply("Draft WhatsApp message to mom saying I am on my way.", {}))
+            self.assertIn("text=I+am+on+my+way", opener.call_args.args[1])
+
+    @unittest.skipUnless(os.name == "nt", "Windows shortcuts")
+    def test_desktop_dispatch_without_side_effects(self):
+        with patch.object(desktop, "_foreground_browser", return_value=True), patch.object(desktop, "_keys") as keys:
+            for name, chord in {**desktop._KEYS, **desktop._BROWSER_KEYS}.items():
+                with self.subTest(name=name):
+                    self.assertIsNotNone(desktop.reply(name))
+                    keys.assert_called_with(chord)
+        with patch.object(desktop, "_open", return_value="Opened") as launch:
+            for name in desktop._APPS.keys() | desktop._APP_URIS.keys():
+                with self.subTest(name=name):
+                    self.assertEqual(desktop.reply("Open " + name), "Opened")
+                    launch.assert_called_with(name)
+        with patch.object(desktop.ctypes.windll.user32, "MessageBoxW", return_value=7) as confirmation, \
+                patch.object(desktop.subprocess, "run") as run:
+            for command in desktop._POWER:
+                self.assertIn("Canceled", desktop.reply(command))
+            self.assertEqual(confirmation.call_count, len(desktop._POWER))
+            run.assert_not_called()
+
+    def test_silence_detection_and_wake_text(self):
+        frames = iter([0] * 10 + [.03] * 24 + [0] * 27)
+
+        class Input:
+            def read(self, count):
+                level = next(frames)
+                return (level * np.sin(np.arange(count) * .14)).reshape(-1, 1), False
+
+        self.assertGreater(asr._listen(Input(), wait_blocks=60, max_blocks=90, pause_blocks=20).size, 0)
+        self.assertEqual(asr.without_wake_word("Hey, Riruru! Open Calculator"), "Open Calculator")
+
+
+class ViewerTests(unittest.TestCase):
+    def setUp(self):
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0),
+                                         partial(viewer._Handler, directory=str(viewer.ROOT / "client")))
+        self.base = f"http://127.0.0.1:{self.server.server_port}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+
+    def fetch(self, path, method="GET", **headers):
+        request = urllib.request.Request(self.base + path, method=method, headers=headers)
+        with urllib.request.urlopen(request, timeout=3) as result:
+            return json.load(result)
+
+    def test_playback_matches_clip_id(self):
+        self.assertIsNone(self.fetch("/next")["audio"])
+        with patch.object(viewer.sf, "info") as info, patch.object(viewer.sd, "play") as speakers:
+            info.return_value.duration = 1
+            worker = threading.Thread(target=viewer.play, args=(Path("test.wav"),), daemon=True)
+            worker.start()
+            for _ in range(30):
+                clip = self.fetch("/next")
+                if clip["audio"]:
+                    break
+                time.sleep(.02)
+            self.assertIn("id", clip)
+            self.fetch("/done?id=stale&state=finished", method="POST")
+            self.assertTrue(worker.is_alive())
+            self.fetch(f"/done?id={clip['id']}&state=playing", method="POST")
+            self.fetch(f"/done?id={clip['id']}&state=finished", method="POST")
+            worker.join(2)
+            self.assertFalse(worker.is_alive())
+            speakers.assert_not_called()
+
+    def test_vision_rejects_external_origin(self):
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            self.fetch("/vision", method="POST", Origin="https://example.com")
+        self.assertEqual(error.exception.code, 403)
+        error.exception.close()
+        with self.assertRaises(ValueError):
+            vision.analyze("not a jpeg", "read")
+
+
+if __name__ == "__main__":
+    unittest.main()

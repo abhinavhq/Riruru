@@ -82,7 +82,18 @@ From this project folder, run the lightweight voice mode:
 ```
 
 Open [Riruru's lightweight preview](http://127.0.0.1:8080/?preview=original-wine&lite=1),
-click **Greet Riruru**, then use Enter in the terminal to start and stop recording.
+click **Greet Riruru**, and wait for **Audio ready**. When the terminal says
+**Waiting for "Hey Riruru"**, say **“Hey Riruru”**, wait for the chime, and speak
+your command. A short pause sends it automatically. After each reply, keep
+speaking when the terminal shows **Listening**. One wake phrase starts the
+conversation. Say **Go to sleep** or wait two minutes without speaking to end
+it. To use Enter again, run `main.py --lite --push-to-talk`.
+
+The wake phrase is checked on your PC with Whisper Tiny English, which may
+download on first launch. Listening pauses while Riruru answers. Press Ctrl+C
+in the terminal to stop the app and release the microphone. When using Groq in
+wake-word mode, speech recognition defaults to English. Pass `--language auto`
+for language detection or `--language hi` for Hindi commands.
 This mode uses an installed female Windows speech voice, preferring Microsoft Zira,
 and caps the rendering resolution
 and frame rate. The project still uses Groq to generate replies with its existing
@@ -94,6 +105,100 @@ The terminal prints the time taken by transcription, the reply, and voice
 synthesis for each turn. Speech can still take time after you stop recording,
 especially on a slow connection. Use `--tts sovits` or `--tts fish` with
 `--lite` to use a configured custom voice.
+
+### Web commands
+
+You can say or type these commands:
+
+- **Search for Pokémon** returns a short spoken overview and prints result links.
+- **Open wikipedia.org** opens your default browser.
+- **Open Chrome**, **Open wikipedia.org in Edge**, or **Search for Pokémon on
+  Bing in Firefox** chooses where to open the page. **Search for Pokémon in
+  Chrome** uses Google. Your named browser needs to be installed.
+- **Read https://example.com** reads a short summary, while **Scrape https://example.com**
+  prints the page's text in the terminal.
+
+Search uses public search results. Page reading works with public HTML and plain
+text, and uses the existing Groq connection to summarize excerpts.
+
+### Desktop assistant
+
+Say **Show commands** in voice mode, or type it when running `main.py --text`.
+
+| Say or type | What Riruru does |
+|---|---|
+| Open Notepad, Open Calculator, Open Paint, or Open File Explorer | Starts the Windows app |
+| System status | Reads available RAM and free project drive space |
+| What time is it? or What date is it? | Reads your Windows clock |
+| Find project file README | Displays matching project paths |
+| Take a note: buy tea, then Show notes | Saves and retrieves local notes |
+| Set a timer for five minutes | Prints a completion message and plays a system alert while Riruru runs |
+| Search for Pokémon, then Open result one or Read the first result | Uses the most recent search in this session |
+
+Notes stay in the local `riruru-notes.txt` file. Timers and recent search results
+last for the current Riruru session.
+
+### HUD and additional controls
+
+Riruru chooses an emotion for conversational replies. The avatar blends facial
+expressions, gaze, and posture, and Windows speech adjusts pitch and pacing.
+Say **Show emotions** to list the available states, or try **Show joy**,
+**Show surprise**, **Show shyness**, or **Show neutral** in the preview.
+
+- In voice mode, say **Play video** followed by a YouTube link, a direct
+  MP4/WebM link, or a title. Say **Stop video** to return to the avatar.
+  YouTube videos need to allow embedded playback. Videos start muted.
+- Use the preview's **Display** menu to choose a local video, preview your
+  screen or camera, or recolor the interface. Screen and camera previews open
+  through the browser's permission prompt and are rendered locally.
+- Use `main.py --lite --hotkey` to hold Ctrl+Space to talk on Windows.
+  `main.py --list-audio` shows the device indices for `--mic` and `--speaker`.
+  The speaker setting applies to terminal playback. Browser audio uses the
+  browser's output device.
+- Say **Recall notes about tea** to search your notes or **Summarize project file README.md**
+  to send a short excerpt to the configured chat model for summarization.
+- Chat and summarization use the configured Groq model and the
+  `fallback_models` list, with request timeouts and temporary cooldowns.
+
+### Companion features
+
+Run the local command and playback regression tests with
+`\.venv\Scripts\python.exe -m unittest discover -s tests -v` from the project
+folder. The test suite substitutes mock functions for system actions and external services.
+
+| Say or do | Result |
+|---|---|
+| **Remember that I like tea**, **Recall memory about tea**, or **Recall a conversation about tea** | Saves and searches local SQLite memory. Direct statements about a name or preference can also be remembered. |
+| **Remind me to drink water in ten minutes**, **Show reminders**, or **Cancel reminder one** | Saves a reminder locally. Alerts fire while Riruru is running, including overdue reminders on restart. Use the listed ID to cancel. |
+| **Weather in Mumbai**, **Where am I**, **Directions to Mumbai Airport**, **Find cafes near me**, or **Travel time from Mumbai to Pune** | Reads Open-Meteo weather, estimates your city via IP on request, opens Google Maps, or estimates city-to-city driving time without live traffic. Set `home_city` to avoid IP lookup for weather without a city name. |
+| **Bitcoin price**, **Crypto market**, or **Tesla stock** | Shows CoinGecko data or the latest Alpha Vantage daily close and historical RSI. Stocks require `ALPHA_VANTAGE_API_KEY` and very recent prices may be unavailable. |
+| **Headlines about space**, **Wikipedia Ada Lovelace**, or **Play jazz on Spotify** | Reads a headline or opens the requested service. |
+| **Open Spotify**, **Volume down**, **Next track**, **New tab**, or **Show desktop** | Runs a supported Windows shortcut. Browser commands require a supported browser in the foreground. Power actions and Empty Recycle Bin show a Windows confirmation. |
+| **Draft WhatsApp message to mom: I am on my way** | Opens a prefilled draft for a contact listed in `RIRURU_WHATSAPP_CONTACTS`. Review the draft and send it yourself. |
+
+Run `main.py --lite --check-ins --watch-games` to opt in to ten-minute HUD
+check-ins and notices when supported games start or stop. Add `--barge-in`
+if using headphones and you want spoken interruptions. Speaker echo may
+trigger interruptions, so it is disabled by default.
+
+#### Optional speech and vision
+
+- Set `CEREBRAS_API_KEY` locally to try Cerebras before Groq. For Cartesia,
+  set `CARTESIA_API_KEY` and `CARTESIA_VOICE_ID` and use `--tts cartesia`.
+  Edge and installed Windows voices are fallbacks. `--tts edge` selects Edge directly.
+- Install optional packages in the project environment with `uv sync --extra companion`.
+  `--asr google` opts in to Google transcription. Local wake detection remains active.
+- With Ollama already running and `gemma3:4b` installed, select a camera,
+  screen or image in **Display** and use **Analyze current frame**. The
+  image goes to Ollama on your computer. The shared-screen checkbox opts in
+  to local analysis every five minutes while the screen is shared.
+- With OpenCV contrib installed, start **Show camera**, then use **Enroll my
+  face (local)** for three or more samples of your face. Opt in to **Greet on
+  camera presence** to check the profile during camera preview. Delete
+  `riruru-face-profile.npz` to clear the profile. This is a greeting feature.
+- To launch your installed Mate Engine companion alongside the 3D preview,
+  set `RIRURU_MATE_ENGINE_EXE` in `.env` and add `--mate-engine`. Riruru
+  closes the process she launches when she exits.
 
 ### Standard setup
 

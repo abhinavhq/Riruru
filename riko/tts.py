@@ -3,9 +3,11 @@
 tts: sovits -> GPT-SoVITS API running on your PC
 tts: fish   -> Fish Audio online
 """
+import asyncio
 import base64
 import io
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -14,6 +16,7 @@ from tempfile import TemporaryDirectory
 import requests
 import soundfile as sf
 
+from riko import emotions
 from riko.config import ROOT, need_key
 
 VOICE_FILE = ROOT / "client" / "audio" / "riko.wav"  # inside client/ so the avatar page can load it
@@ -30,6 +33,11 @@ def check(cfg):
         return
     if cfg["tts"] == "fish":
         need_key("FISH_API_KEY", "tts: fish")
+        return
+    if cfg["tts"] in {"cartesia", "edge"}:
+        if cfg["tts"] == "cartesia":
+            need_key("CARTESIA_API_KEY", "tts: cartesia")
+            need_key("CARTESIA_VOICE_ID", "tts: cartesia")
         return
 
     ref_audio = ROOT / cfg["sovits"]["ref_audio_path"]
@@ -59,10 +67,12 @@ def check(cfg):
     print(f"[setup] GPT-SoVITS is running at {cfg['sovits']['url']}")
 
 
-def speak(text, cfg):
+def speak(text, cfg, *, emotion="neutral"):
     """Make her say `text`. Returns the path of the WAV file."""
     if cfg["tts"] == "windows":
-        audio = _windows(text)
+        audio = _windows(text, emotion)
+    elif cfg["tts"] in {"cartesia", "edge"}:
+        audio = _cloud_voice(text, cfg, emotion)
     elif cfg["tts"] == "fish":
         audio = _fish(text, cfg["fish"])
     else:
@@ -89,8 +99,50 @@ def speak(text, cfg):
     return VOICE_FILE
 
 
-def _windows(text):
+def _cloud_voice(text, cfg, emotion):
+    rate, _ = emotions.voice(emotion)
+    if cfg["tts"] == "cartesia":
+        try:
+            response = requests.post(
+                "https://api.cartesia.ai/tts/bytes",
+                headers={"Authorization": f"Bearer {os.getenv('CARTESIA_API_KEY')}",
+                         "Cartesia-Version": "2025-04-16"},
+                json={"model_id": cfg.get("cartesia_model", "sonic-2"), "transcript": text,
+                      "voice": {"mode": "id", "id": os.getenv("CARTESIA_VOICE_ID")},
+                      "output_format": {"container": "wav", "encoding": "pcm_s16le", "sample_rate": 24000},
+                      "generation_config": {"speed": max(0.8, min(1.25, 1 + rate * 0.06))}},
+                timeout=10,
+            )
+            response.raise_for_status()
+            if response.content.startswith(b"RIFF") and response.content[8:12] == b"WAVE":
+                return response.content
+            print("[tts] Cartesia returned invalid audio. Trying Edge.")
+        except requests.RequestException as exc:
+            print(f"[tts] Cartesia unavailable ({type(exc).__name__}). Trying Edge.")
+    try:
+        import edge_tts
+
+        async def speech():
+            voice = edge_tts.Communicate(text, cfg.get("edge_voice", "en-US-JennyNeural"),
+                                         rate=f"{rate * 6:+d}%")
+            return b"".join([chunk["data"] async for chunk in voice.stream() if chunk["type"] == "audio"])
+
+        audio = asyncio.run(asyncio.wait_for(speech(), 12))
+        if audio:
+            return audio
+    except Exception as exc:
+        print(f"[tts] Edge unavailable ({type(exc).__name__}).")
+    if sys.platform == "win32":
+        return _windows(text, emotion)
+    raise RuntimeError("Cloud speech is unavailable. Install edge-tts or choose another voice.")
+
+
+def _windows(text, emotion="neutral"):
     """Render with the installed SAPI voice for speaker and avatar playback."""
+    text = re.sub(r'https?://\S+', '', text)
+    text = re.sub(r'[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200D]', '', text)
+    text = ' '.join(text.split()) or "I'm here, senpai."
+    rate, pitch = emotions.voice(emotion)
     script = r"""
 $ErrorActionPreference = 'Stop'
 $text = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:RIRURU_SPEECH_TEXT))
@@ -107,9 +159,9 @@ if (-not $selected) {
 $token = New-Object -ComObject SAPI.SpObjectToken
 $token.SetId($selected.Name)
 $voice.Voice = $token
-$voice.Rate = 1
+$voice.Rate = [int]$env:RIRURU_SPEECH_RATE
 $escaped = [Security.SecurityElement]::Escape($text)
-$styled = '<pitch absmiddle="2">' + $escaped + '</pitch>'
+$styled = '<pitch absmiddle="' + [int]$env:RIRURU_SPEECH_PITCH + '">' + $escaped + '</pitch>'
 $file = New-Object -ComObject SAPI.SpFileStream
 $file.Open($env:RIRURU_SPEECH_WAV, 3, $false)
 try {
@@ -125,6 +177,8 @@ try {
             **os.environ,
             "RIRURU_SPEECH_TEXT": base64.b64encode(text.encode("utf-8")).decode("ascii"),
             "RIRURU_SPEECH_WAV": str(wav),
+            "RIRURU_SPEECH_RATE": str(rate),
+            "RIRURU_SPEECH_PITCH": str(pitch),
         }
         result = subprocess.run(
             ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
