@@ -6,6 +6,7 @@ chat_history.json
 riruru-notes.txt
 riruru-memory.sqlite3*
 riruru-face-profile.*
+.riruru-browser/
 client/audio/
 .venv/
 __pycache__/

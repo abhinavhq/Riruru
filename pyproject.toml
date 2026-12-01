@@ -13,6 +13,7 @@ dependencies = [
     "requests",
     "sounddevice",
     "soundfile",
+    "websocket-client",
 ]
 
 [project.optional-dependencies]

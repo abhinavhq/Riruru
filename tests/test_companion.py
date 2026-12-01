@@ -15,7 +15,7 @@ from unittest.mock import patch
 
 import numpy as np
 
-from riko import actions, asr, desktop, emotions, info, llm, media, memory, viewer, vision, web
+from riko import actions, asr, desktop, emotions, info, llm, media, memory, viewer, vision, web, youtube
 
 
 class CommandTests(unittest.TestCase):
@@ -71,16 +71,94 @@ class CommandTests(unittest.TestCase):
                 patch.object(web, "_open_in", return_value="Opened") as opener, \
                 patch.object(web, "_read_page", return_value=("https://example.com", "Example Domain")):
             self.assertIn("one result", web.reply("Search for example", None))
-            self.assertEqual(web.reply("Open first result in Firefox", None), "Opened")
+            self.assertIn("example.com in Firefox", web.reply("Open first result in Firefox", None))
             opener.assert_called_with("firefox", "https://example.com")
             self.assertIn("extracted", web.reply("Extract the text from result one", None))
             self.assertEqual(web.reply("Search for tea on Bing in Edge", None), "Opened")
             opener.assert_called_with("edge", "https://www.bing.com/search?q=tea")
+        web._preferred_browser = "default"
         with patch.object(viewer, "display") as display:
             self.assertIn("HUD", media.reply("Play video https://youtu.be/dQw4w9WgXcQ"))
             display.assert_called_with("youtube", "dQw4w9WgXcQ", "YouTube")
             media.reply("Stop video")
             display.assert_called_with("avatar")
+
+    def test_website_open_never_uses_search(self):
+        with patch.object(web, "_preferred_browser", "default"), \
+                patch.object(web, "_registered_browsers", return_value={"test browser": "test.exe"}), \
+                patch.object(web, "_open_in", return_value="Opened") as launch, \
+                patch.object(youtube, "open_window", return_value=None), \
+                patch.object(web, "_search") as search:
+            commands = [
+                ("Open YouTube on Brave Browser.", "brave", "https://www.youtube.com"),
+                ("Open YouTube.", "brave", "https://www.youtube.com"),
+                ("Open the home tube.", "brave", "https://www.youtube.com"),
+                ("Can you click on YouTube Home Cube?", "brave", "https://www.youtube.com"),
+                ("Open https://example.com/docs?q=testing in Firefox", "firefox", "https://example.com/docs?q=testing"),
+                ("Open http://localhost:8080 in Test Browser", "test browser", "http://localhost:8080"),
+            ]
+            for command, browser, url in commands:
+                with self.subTest(command=command):
+                    self.assertIn("Opening", web.reply(command, None))
+                    launch.assert_called_with(browser, url)
+            web.reply("Open my browser", None)
+            launch.assert_called_with("default")
+            self.assertIn("opened results", web.reply("Open some unfamiliar name", None))
+            launch.assert_called_with("default", "https://www.google.com/search?q=some+unfamiliar+name")
+            search.assert_not_called()
+
+    def test_browser_routes_phrases_from_voice_log(self):
+        with patch.object(web, "_preferred_browser", "default"), \
+                patch.object(web, "last_search_query", None), \
+                patch.object(web, "_open_in", return_value="Opened") as launch, \
+                patch.object(youtube, "open_window", return_value=None):
+            for phrase, url in [
+                ("Open YouTube and Brave browser", "https://www.youtube.com"),
+                ("YouTube, one brave.", "https://www.youtube.com"),
+                ("discord on play browser", "https://discord.com"),
+                ("search band 10 on brave loves", "https://www.google.com/search?q=Ben+10"),
+            ]:
+                with self.subTest(phrase=phrase):
+                    web.reply(phrase, None)
+                    launch.assert_called_with("brave", url)
+
+    def test_youtube_commands(self):
+        from unittest.mock import Mock
+
+        tab = Mock()
+        tab.process.poll.return_value = None
+        results = [{"title": "Ben 10", "href": "https://www.youtube.com/watch?v=abcdefghijk"}]
+        with patch.object(youtube, "session", tab), patch.object(youtube, "in_context", True), \
+                patch.object(web, "last_search_query", "Pokémon"):
+            self.assertIn("Pokémon", youtube.reply("On YouTube."))
+            tab.navigate.assert_called_with("https://www.youtube.com/results?search_query=Pok%C3%A9mon")
+            for phrase in ("Search Benten on YouTube.", "Now search Benten."):
+                self.assertIn("YouTube results", youtube.reply(phrase))
+                tab.navigate.assert_called_with("https://www.youtube.com/results?search_query=Ben+10")
+            self.assertIn("Pokémon", youtube.reply("Search Pokémon."))
+            self.assertIsNone(youtube.reply("Search Pokémon in Firefox."))
+            tab.evaluate.side_effect = [results, True]
+            self.assertIn("Opening Ben 10", youtube.reply("Click the first video."))
+            tab.evaluate.side_effect = None
+            tab.evaluate.return_value = True
+            self.assertIn("typed", youtube.reply("Type Ben 10 in the search box."))
+            tab.evaluate.assert_called_with(youtube._TYPE, "Ben 10")
+            tab.evaluate.return_value = "Ben 10"
+            self.assertIn("submitted", youtube.reply("Press enter."))
+            tab.navigate.assert_called_with("https://www.youtube.com/results?search_query=Ben+10")
+            tab.evaluate.return_value = 70
+            self.assertIn("Paused", youtube.reply("Pause video"))
+            self.assertIn("Playing", youtube.reply("Resume video"))
+            self.assertIn("70 percent", youtube.reply("Increase video volume"))
+            self.assertIn("Scrolled", youtube.reply("Scroll down"))
+            youtube.reply("Explore YouTube")
+            tab.navigate.assert_called_with("https://www.youtube.com/feed/explore")
+
+    def test_news_in_conversational_phrasing(self):
+        with patch.object(info.requests, "get") as get:
+            get.return_value.content = b"<rss><channel><item><title>Live headline</title></item></channel></rss>"
+            self.assertEqual(info.reply("What's the news?", {}), "Live headline")
+            self.assertIn("news.google.com/rss", get.call_args.args[0])
 
     def test_info_and_whatsapp(self):
         with patch.object(info, "_json", side_effect=[

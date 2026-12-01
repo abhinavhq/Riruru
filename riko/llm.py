@@ -15,7 +15,7 @@ from time import monotonic
 from openai import APIConnectionError, APIStatusError, OpenAI
 
 from riko.config import ROOT, need_key
-from riko import actions, desktop, emotions, info, memory, web
+from riko import actions, desktop, emotions, info, memory, web, youtube
 
 # Groq's OpenAI-compatible endpoint.
 # If you ever switch back to real OpenAI: use "https://api.openai.com/v1"
@@ -109,6 +109,9 @@ def respond(user_text, cfg):
     local_answer = actions.reply(user_text, lambda text: _summarize_page(text, cfg))
     if local_answer is not None:
         return local_answer, "neutral"
+    video_answer = youtube.reply(user_text)
+    if video_answer is not None:
+        return video_answer, "neutral"
     desktop_answer = desktop.reply(user_text)
     if desktop_answer is not None:
         return desktop_answer, "neutral"

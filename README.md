@@ -112,6 +112,10 @@ You can say or type these commands:
 
 - **Search for Pokémon** returns a short spoken overview and prints result links.
 - **Open wikipedia.org** opens your default browser.
+- **Open YouTube on Brave Browser** goes directly to YouTube. Riruru remembers
+  that browser for follow-up opens until you say **Open my browser**. Use the
+  site name for services such as Discord, Crunchyroll or GitHub. For unknown
+  names, Riruru opens search results and tells you what happened.
 - **Open Chrome**, **Open wikipedia.org in Edge**, or **Search for Pokémon on
   Bing in Firefox** chooses where to open the page. **Search for Pokémon in
   Chrome** uses Google. Your named browser needs to be installed.
@@ -139,6 +143,17 @@ Notes stay in the local `riruru-notes.txt` file. Timers and recent search result
 last for the current Riruru session.
 
 ### HUD and additional controls
+
+For direct YouTube control, say **Open YouTube in Brave** (or Edge or Chrome).
+Riruru opens a separate browser window with a temporary profile. Try **Search
+Ben 10 on YouTube**, **Now search for music**, **List videos**, **Click the first
+video**, **Pause video**, **Resume video**, **Video volume up**, **Scroll down**,
+or **Explore YouTube**. Say **Type Ben 10 in the search box** and then **Press
+enter** to fill and submit the search field. **Increase volume** and
+**Decrease brightness** act on Windows. If YouTube shows a consent or sign-in
+screen, handle it directly in the browser.
+You can also say **Search Pokémon** and then **On YouTube** in the next turn.
+After opening a controlled YouTube window, **Search Pokémon** searches that tab.
 
 Riruru chooses an emotion for conversational replies. The avatar blends facial
 expressions, gaze, and posture, and Windows speech adjusts pitch and pacing.

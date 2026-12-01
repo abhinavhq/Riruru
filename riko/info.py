@@ -134,7 +134,10 @@ def reply(text, cfg):
         match = re.fullmatch(r"(?:wikipedia|search wikipedia for) (.+)", command, re.I)
         if match:
             return web._open_in("default", "https://en.wikipedia.org/w/index.php?" + urlencode({"search": match[1]}))
-        match = re.fullmatch(r"(?:show |read )?(?:latest )?(?:headlines|google news)(?: (?:about|on) (.+))?", command, re.I)
+        match = re.fullmatch(
+            r"(?:(?:show|read)(?: me)? |what(?:['’]s| is) )?(?:the )?(?:latest )?"
+            r"(?:headlines|(?:google )?news)(?: (?:about|on) (.+)| today)?", command, re.I
+        )
         if match:
             response = requests.get("https://news.google.com/rss" + ("/search" if match[1] else ""),
                                     params={"q": match[1]} if match[1] else {}, timeout=7)
@@ -143,7 +146,7 @@ def reply(text, cfg):
             for item in items:
                 print(f'{item.findtext("title")}\n{item.findtext("link")}')
             return items[0].findtext("title") if items else "I couldn't find any headlines, senpai."
-        match = re.fullmatch(r"(?:play|search for) (.+) on spotify", command, re.I)
+        match = re.fullmatch(r"(?:play|search for) (.+) (?:on|from) spotify", command, re.I)
         if match:
             return web._open_in("default", "https://open.spotify.com/search/" + requests.utils.quote(match[1], safe=""))
         match = re.fullmatch(r"(?:draft|send) (?:a )?whatsapp message to (.+?)(?:[:,]\s*| saying )(.+)", command, re.I)
@@ -158,7 +161,7 @@ def reply(text, cfg):
                 return "Add that contact with an international number in your local WhatsApp contact list, senpai."
             opened = web._open_in("default", f"https://wa.me/{number}?" + urlencode({"text": match[2]}))
             return "Your WhatsApp draft is ready. Review it and press Send." if opened.startswith("Opened") else opened
-        if lower in {"tell me a joke", "make me laugh"}:
+        if lower in {"tell me a joke", "belly me a joke", "make me laugh"}:
             return "Why did the programmer quit their job? They didn't get arrays."
     except (requests.RequestException, ValueError, KeyError, TypeError, ElementTree.ParseError) as exc:
         print(f"[info] {type(exc).__name__}")

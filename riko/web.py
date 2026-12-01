@@ -8,6 +8,7 @@ import socket
 import ssl
 import subprocess
 import webbrowser
+from functools import lru_cache
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
@@ -33,22 +34,43 @@ _BROWSERS = {
     'chromium': ('chrome.exe', 'Chromium/Application/chrome.exe'),
 }
 _BROWSER_ALIASES = {'google chrome': 'chrome', 'microsoft edge': 'edge', 'mozilla firefox': 'firefox',
-                    'brave browser': 'brave', 'opera browser': 'opera', 'browser': 'default',
+                    'brave browser': 'brave', 'brain browser': 'brave', 'brave loves': 'brave',
+                    'play browser': 'brave', 'opera browser': 'opera', 'browser': 'default',
                     'my browser': 'default', 'default browser': 'default'}
 _ENGINE_ALIASES = {'duck duck go': 'duckduckgo', 'brave': 'brave search'}
-_SELECTORS = sorted(set(_BROWSERS) | set(_BROWSER_ALIASES) | set(_ENGINES) | set(_ENGINE_ALIASES),
-                    key=len, reverse=True)
-_SELECTOR_PATTERN = '|'.join(map(re.escape, _SELECTORS))
-_DESTINATION = re.compile(r'\s+(in|on|with|using)\s+(?:the )?(' + _SELECTOR_PATTERN + r')$', re.I)
+_SITES = {
+    'youtube': 'www.youtube.com', 'you tube': 'www.youtube.com', 'home tube': 'www.youtube.com',
+    'youtube home': 'www.youtube.com', 'youtube home cube': 'www.youtube.com',
+    'youtube music': 'music.youtube.com', 'google': 'www.google.com', 'gmail': 'mail.google.com',
+    'github': 'github.com', 'git hub': 'github.com', 'wikipedia': 'www.wikipedia.org',
+    'reddit': 'www.reddit.com', 'instagram': 'www.instagram.com', 'facebook': 'www.facebook.com',
+    'netflix': 'www.netflix.com', 'crunchyroll': 'www.crunchyroll.com', 'amazon': 'www.amazon.com',
+    'spotify': 'open.spotify.com',
+    'discord': 'discord.com', 'twitch': 'www.twitch.tv', 'steam': 'store.steampowered.com',
+    'roblox': 'www.roblox.com', 'whatsapp web': 'web.whatsapp.com', 'telegram web': 'web.telegram.org',
+    'x': 'x.com', 'twitter': 'x.com', 'google maps': 'maps.google.com',
+    'google drive': 'drive.google.com', 'prime video': 'www.primevideo.com',
+    'chatgpt': 'chatgpt.com',
+    'chat gpt': 'chatgpt.com', 'linkedin': 'www.linkedin.com', 'bing': 'www.bing.com',
+    'duckduckgo': 'duckduckgo.com', 'duck duck go': 'duckduckgo.com', 'yahoo': 'www.yahoo.com',
+}
 _HTML_SEARCH = 'https://html.duckduckgo.com/html/'
 _last_results = []
+last_search_query = None
 _ORDINALS = {'first': 1, 'second': 2, 'third': 3, 'fourth': 4, 'fifth': 5,
              'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5}
-_URL = re.compile(r'(?:(?:https?://)[^\s<>]+|(?:[\w-]+\.)+[a-z]{2,}(?:/[^\s<>]*)?)', re.I)
+_URL = re.compile(r'https?://[^\s<>]+|(?:[\w-]+\.)+[a-z]{2,}(?::\d+)?(?:[/?#][^\s<>]*)?', re.I)
+_OPEN_ACTIONS = {'open', 'go to', 'visit', 'click on'}
+_preferred_browser = 'default'
+
+
+def spoken_query(text):
+    """Correct a known title misheard in the user's voice log."""
+    return re.sub(r'\b(?:band[ -]*10|benten|ben ten)\b', 'Ben 10', text, flags=re.I)
 _COMMAND = re.compile(
     r"^(?:(?:can|could|would) you\s+|please\s+)?"
     r"(search(?: the (?:web|internet))?(?: for)?|look up|google|research|news (?:about|on)|"
-    r"price check|compare|open|go to|visit|"
+    r"price check|compare|open|go to|visit|click on|"
     r"scrape|extract(?: the)? text from|read|summarize)\s+(.+)$", re.I
 )
 
@@ -98,6 +120,8 @@ def _search_url(engine, query):
 
 
 def _browser_path(browser):
+    if browser not in _BROWSERS:
+        return _registered_browsers().get(browser)
     executable, relative = _BROWSERS[browser]
     if os.name == 'nt':
         import winreg
@@ -116,6 +140,8 @@ def _browser_path(browser):
                     return path
             except OSError:
                 pass
+        if path := _registered_browsers().get(browser):
+            return path
     return shutil.which(executable if os.name == 'nt' else {
         'chrome': 'google-chrome', 'edge': 'microsoft-edge', 'brave': 'brave-browser',
     }.get(browser, browser))
@@ -124,6 +150,37 @@ def _browser_path(browser):
 def _registered_app(winreg, hive, executable):
     with winreg.OpenKey(hive, r'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths' + '\\' + executable) as key:
         return winreg.QueryValueEx(key, '')
+
+
+@lru_cache(maxsize=1)
+def _registered_browsers():
+    """Discover additional Windows browser names without running registry command strings."""
+    found = {}
+    if os.name != 'nt':
+        return found
+    import winreg
+
+    clients = r'SOFTWARE\Clients\StartMenuInternet'
+    for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+        try:
+            with winreg.OpenKey(hive, clients) as root:
+                for index in range(winreg.QueryInfoKey(root)[0]):
+                    entry = winreg.EnumKey(root, index)
+                    try:
+                        with winreg.OpenKey(root, entry) as key:
+                            name = winreg.QueryValueEx(key, '')[0].casefold()
+                            with winreg.OpenKey(key, r'shell\open\command') as command:
+                                value = winreg.QueryValueEx(command, '')[0]
+                        executable = re.match(r'^\s*(?:"([^"]+\.exe)"|([^"]+?\.exe)(?=\s|$))', value, re.I)
+                        if executable:
+                            path = Path(os.path.expandvars(executable[1] or executable[2]))
+                            if path.is_absolute() and path.is_file():
+                                found[_BROWSER_ALIASES.get(name, name)] = str(path)
+                    except (OSError, AttributeError, TypeError):
+                        continue
+        except OSError:
+            continue
+    return found
 
 
 def _open_in(browser, url=None):
@@ -141,17 +198,23 @@ def _open_in(browser, url=None):
         if url:
             print(f'Website: {url}')
         return f"I couldn't open {label}, senpai."
+    from riko import youtube
+
+    youtube.in_context = False
     return f"Opened {label}, senpai."
 
 
-def _url(text):
+def _url(text, *, open_only=False):
     text = text.strip().rstrip('.,?!')
     text = re.sub(r'\s+dot\s+', '.', text, flags=re.I)
-    if not _URL.fullmatch(text) or '\\' in text or any(c in text for c in '"\''):
+    if not _URL.fullmatch(text) or '\\' in text or any(c in text for c in '"\'') or any(c.isspace() for c in text):
         raise ValueError('Say a full public website address, like example.com.')
     parts = urlsplit(text if '://' in text else 'https://' + text)
-    if not parts.hostname or parts.username or parts.password or parts.port not in (None, 80, 443):
-        raise ValueError('Use a public HTTP or HTTPS website address.')
+    port = parts.port
+    if (not parts.hostname or parts.username is not None or parts.password is not None
+            or parts.scheme.lower() not in {'http', 'https'}
+            or (not open_only and port not in (None, 80, 443))):
+        raise ValueError('Use an HTTP or HTTPS website address.')
     return parts
 
 
@@ -244,14 +307,28 @@ def _search(query):
 
 def reply(user_text, summarize):
     """Return a spoken web response, or None to continue normal chat."""
-    request = user_text.strip()
+    global _preferred_browser, last_search_query
+    request = re.sub(r'^now[ ,]+', '', user_text.strip(), flags=re.I).rstrip(' .!?')
+    if not re.match(r'^(?:please )?use\s', request, re.I) and not _COMMAND.match(request) and not any(
+        request.casefold().startswith(site + separator)
+        for site in _SITES for separator in (' in ', ' on ', ', ', ' and ', ' one ')
+    ):
+        return None
+    browsers = _BROWSERS.keys() | _registered_browsers().keys()
+    selectors = sorted(browsers | _BROWSER_ALIASES.keys() | _ENGINES.keys() | _ENGINE_ALIASES.keys(),
+                       key=len, reverse=True)
+    pattern = '|'.join(map(re.escape, selectors))
+    suffix_pattern = re.compile(r'(?:,\s*|\s+)(in|on|with|using|and|one)\s+(?:the )?(' + pattern + r')$', re.I)
+    implicit = suffix_pattern.search(request)
+    if implicit and request[:implicit.start()].strip().casefold() in _SITES:
+        request = 'open ' + request
     browser = None
     engine = None
-    prefix = re.match(r'^(?:please )?use (?:the )?(' + _SELECTOR_PATTERN + r') to \s*', request, re.I)
+    prefix = re.match(r'^(?:please )?use (?:the )?(' + pattern + r') to\s+', request, re.I)
     if prefix:
         choice = prefix[1].casefold()
         named_engine = _ENGINE_ALIASES.get(choice, choice)
-        if named_engine in _ENGINES and choice not in _BROWSERS:
+        if named_engine in _ENGINES and choice not in browsers:
             engine = named_engine
         else:
             browser = _BROWSER_ALIASES.get(choice, choice)
@@ -271,16 +348,18 @@ def reply(user_text, summarize):
     if not target:
         return None
     if action not in {'read', 'summarize', 'scrape'} and not action.startswith('extract'):
-        while destination := _DESTINATION.search(target):
+        while destination := suffix_pattern.search(target):
             preposition, choice = (part.casefold() for part in destination.groups())
             browser_name = _BROWSER_ALIASES.get(choice, choice)
             engine_name = _ENGINE_ALIASES.get(choice, choice)
-            if engine_name in _ENGINES and (preposition == 'on' or browser_name not in _BROWSERS):
+            if engine_name in _ENGINES and action not in _OPEN_ACTIONS and (preposition == 'on' or browser_name not in browsers):
                 engine = engine or engine_name
-            else:
+            elif browser_name in browsers or browser_name == 'default':
                 browser = browser or browser_name
+            else:
+                break
             target = target[:destination.start()].strip()
-    if action in {'open', 'read', 'summarize', 'scrape'} or action.startswith('extract'):
+    if action in _OPEN_ACTIONS or action in {'read', 'summarize', 'scrape'} or action.startswith('extract'):
         result = re.fullmatch(r'(?:the )?(?:result (\d+|[a-z]+)|(first|second|third|fourth|fifth) result)',
                               target.lower())
         if result:
@@ -291,10 +370,12 @@ def reply(user_text, summarize):
             target = _last_results[index - 1][1]
     if action.startswith(('search', 'look up', 'google', 'research', 'news ', 'price check', 'compare')):
         suffix = {'research': ' research sources', 'price check': ' price', 'compare': ' comparison'}
+        target = spoken_query(target)
+        last_search_query = target
         query = target + (' latest news' if action.startswith('news ') else suffix.get(action, ''))
         if browser or engine or action == 'google':
             engine = engine or 'google'
-            return _open_in(browser or 'default', _search_url(engine, query))
+            return _open_in(browser or _preferred_browser, _search_url(engine, query))
         results_url = _search_url('bing', query)
         try:
             results = _search(query)
@@ -313,21 +394,40 @@ def reply(user_text, summarize):
         if len(results) == 1:
             return f'I found one result, senpai. It is {results[0][0]}.'
         return f'I found {len(results)} results, senpai. The first is {results[0][0]}.'
-    if action in {'open', 'go to', 'visit'}:
-        named_browser = _BROWSER_ALIASES.get(target.casefold(), target.casefold())
-        if named_browser == 'default' or named_browser in _BROWSERS:
-            return _open_in(named_browser)
+    if action in _OPEN_ACTIONS:
+        name = ' '.join(target.casefold().split()).removeprefix('the ')
+        named_browser = _BROWSER_ALIASES.get(name, name)
+        if named_browser == 'default' or named_browser in browsers:
+            result = _open_in(named_browser)
+            if result.startswith('Opened'):
+                _preferred_browser = named_browser
+            return result
+        site = _SITES.get(name)
         try:
-            parts = _url(target)
+            parts = _url(site or target, open_only=True)
         except ValueError:
-            if any(c in target for c in '/:'):
-                return 'Please give me a public website address, senpai.'
-            return _open_in(browser or 'default', _search_url(engine or 'google', target))
+            if any(c in target for c in '/:\\'):
+                return 'I did not recognize that website address, senpai.'
+            last_search_query = spoken_query(target)
+            outcome = _open_in(browser or _preferred_browser, _search_url('google', last_search_query))
+            if outcome.startswith('Opened'):
+                return f"I opened results for {last_search_query}, senpai. I couldn't identify its website by name."
+            return outcome
+        selected = browser or _preferred_browser
+        from riko import youtube
+
         try:
-            _public_addresses(parts)
-        except (OSError, ValueError):
-            return "I couldn't verify that public website, senpai."
-        return _open_in(browser or 'default', parts.geturl())
+            result = youtube.open_window(selected, parts.geturl()) or _open_in(selected, parts.geturl())
+        except OSError:
+            return f"I couldn't start the browser for {parts.hostname}, senpai."
+        if result.startswith('Opened'):
+            if browser:
+                _preferred_browser = browser
+            print(f'[browser] {selected}: {parts.hostname}')
+            return f"Opening {parts.hostname.removeprefix('www.')} in " + (
+                "your default browser, senpai." if selected == 'default' else f"{selected.title()}, senpai."
+            )
+        return result
     if not _URL.match(re.sub(r'\s+dot\s+', '.', target, flags=re.I)):
         return None
     try:

@@ -182,6 +182,13 @@ def _brightness(delta):
 
 def reply(text):
     command = re.sub(r"^(?:please |(?:can|could|would) you )", "", text.strip(), flags=re.I).casefold().rstrip(" .?!")
+    command = {
+        "increase volume": "volume up", "decrease volume": "volume down", "turn up the volume": "volume up",
+        "increase the volume": "volume up", "decrease the volume": "volume down",
+        "turn down the volume": "volume down", "increase brightness": "brightness up",
+        "decrease brightness": "brightness down", "lower brightness": "brightness down",
+        "increase the brightness": "brightness up", "decrease the brightness": "brightness down",
+    }.get(command, command)
     app = re.fullmatch(r"(?:open|launch|start) (?:the )?(.+)", command)
     name = app[1] if app else ""
     snapshot = command in {"take a screenshot", "quick screenshot"}

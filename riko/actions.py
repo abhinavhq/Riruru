@@ -103,6 +103,8 @@ def reply(user_text, summarize=None):
             if app in APP_NAMES:
                 return _launch(app)
         match = re.fullmatch(r"find (?:a |the )?(?:project )?files?(?: named| called)? (.+)", command, re.I)
+        if not match:
+            match = re.fullmatch(r"search(?: for)? (.+?) (?:on|in) (?:the )?file explorer", command, re.I)
         if match:
             return _find_files(match[1].strip('"'))
         match = re.fullmatch(r"(read|summarize) (?:project )?file (.+)", command, re.I)
