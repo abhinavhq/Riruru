@@ -1,0 +1,45 @@
+# Everything about your character lives in this file and in character_files/.
+# Paths are relative to this folder.
+
+# ── Her personality ──────────────────────────────────────────
+# NOTE: This project talks to the OpenAI-compatible API.
+#       Because you're using a Groq key (gsk_...), use a Groq model here.
+#       You must ALSO set base_url="https://api.groq.com/openai/v1"
+#       in riko/llm.py where the OpenAI() client is created.
+#
+# The old llama-3.3-70b-versatile model was retired by Groq on 2026-08-16.
+# Groq's primary replacement is openai/gpt-oss-120b.
+model: openai/gpt-oss-120b
+history_file: chat_history.json  # delete this file to make her forget the chat
+system_prompt: |
+  You are a helpful assistant named Riruru.
+  You are confident, gentle, and a little mysterious. Speak warmly and with quiet wit.
+  Always refer to the user as "senpai".
+  Keep casual replies to one or two short sentences unless the user asks for detail.
+
+# ── Her look ─────────────────────────────────────────────────
+vrm_model: client/models/riruru-nocturne.vrm   # any .vrm file (VRoid Studio exports work)
+lite_vrm_model: client/models/riruru-original-wine.vrm
+
+# ── Her ears (speech to text) ────────────────────────────────
+# local = Faster-Whisper, free, runs on your PC
+# groq  = Groq's online Whisper, needs GROQ_API_KEY in .env
+asr: local
+
+# ── Her voice (text to speech) ───────────────────────────────
+# sovits = GPT-SoVITS, runs on your PC (start its API server first)
+# fish   = Fish Audio, online, needs FISH_API_KEY in .env
+tts: sovits
+
+sovits:
+  url: http://127.0.0.1:9880/tts
+  ref_audio_path: character_files/main_sample.wav  # 3-10 s clip of the voice to copy, no long silences
+  prompt_text: This is a sample voice for you to just get started with, you can replace this with your own voice samples, just make sure it doesn't have any long silences!
+  text_lang: en
+  prompt_lang: en
+
+fish:
+  # The voice she always uses. Open any voice on fish.audio and copy the ID
+  # from its page address (fish.audio/m/<voice id>). This one is an e-girl voice.
+  voice_id: 98655a12fa944e26b274c535e5e03842
+  model: s2.1-pro
