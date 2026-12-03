@@ -111,9 +111,21 @@ class _Handler(SimpleHTTPRequestHandler):
                          "notification": _notification, "voiceStop": _voice_stop,
                          "companion": runtime.snapshot()}
             return self._send(json.dumps(state).encode(), "application/json")
-        if self.path in {"/api/state", "/api/memory", "/api/devices", "/api/hardware", "/api/remote"}:
+        if self.path in {"/api/state", "/api/memory", "/api/devices", "/api/hardware", "/api/remote", "/api/voices", "/api/edge-voices", "/api/kokoro-voices", "/api/voice-profiles"}:
             try:
-                if self.path == "/api/state":
+                if self.path == "/api/kokoro-voices":
+                    from riko.voice_kokoro import voices
+                    data = voices()
+                elif self.path == "/api/voice-profiles":
+                    from riko.voice_profiles import read
+                    data = read()
+                elif self.path == "/api/edge-voices":
+                    from riko.voice_library import list_edge_voices
+                    data = list_edge_voices()
+                elif self.path == "/api/voices":
+                    from riko.voice_library import list_windows_voices
+                    data = list_windows_voices()
+                elif self.path == "/api/state":
                     data = runtime.snapshot()
                 elif self.path == "/api/memory":
                     from riko.memory import facts
@@ -160,13 +172,36 @@ class _Handler(SimpleHTTPRequestHandler):
                 return self._send(b'{"error":"Use the local companion controls."}', "application/json", 403)
             try:
                 size = int(self.headers.get("Content-Length", "0"))
-                if not 0 < size <= 20000:
+                if not 0 < size <= (910000 if self.path == '/api/voice-reference' else 20000):
                     raise ValueError("Command payload is too large.")
                 self.connection.settimeout(5)
                 body = json.loads(self.rfile.read(size))
                 if not isinstance(body, dict):
                     raise ValueError("Expected a command object.")
-                if self.path == "/api/chat":
+                if self.path in {"/api/voice-profile/save", "/api/voice-profile/select", "/api/voice-profile/delete"}:
+                    from riko import voice_profiles
+                    if self.path.endswith('/save'):
+                        data = voice_profiles.save(body.get('name'), body.get('settings'))
+                    elif self.path.endswith('/select'):
+                        data = voice_profiles.select(body.get('id'))
+                    else:
+                        voice_profiles.delete(body.get('id'))
+                        data = {'deleted': True}
+                elif self.path == "/api/voice-reference":
+                    from riko.voice_reference import store
+                    data = store(body)
+                elif self.path == "/api/voice-design":
+                    from riko.voice_design import design
+                    data = design(body)
+                elif self.path == "/api/voice-design/save":
+                    from riko.voice_design import publish
+                    identifier = publish(body)
+                    data = {"voice": identifier}
+                elif self.path == "/api/voice-preview":
+                    from riko.voice_library import preview
+                    audio, kind = preview(body, runtime.snapshot())
+                    return self._send(audio, kind)
+                elif self.path == "/api/chat":
                     if runtime.snapshot()["mode"] == "studio":
                         raise ValueError("Start main.py --lite or --text --viewer to use chat.")
                     runtime.submit(body.get("text"))
@@ -207,7 +242,7 @@ class _Handler(SimpleHTTPRequestHandler):
                 else:
                     return self._send(b"{}", "application/json", 404)
                 return self._send(json.dumps(data).encode(), "application/json")
-            except (ValueError, OSError, TypeError) as exc:
+            except (ValueError, OSError, TypeError, RuntimeError) as exc:
                 return self._send(json.dumps({"error": str(exc)}).encode(), "application/json", 400)
         if self.path == "/studio-session":
             token = getattr(self.server, "preview_token", None)

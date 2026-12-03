@@ -167,6 +167,7 @@ uv sync --extra companion --extra desktop
 | Default Groq chat | Groq key in `OPENAI_API_KEY`; `model` and `fallback_models` in YAML |
 | Groq transcription | `GROQ_API_KEY` |
 | Windows speech | Installed female Windows voice; `--tts windows` |
+| Kokoro local speech | Install the optional package and model files as described in the [voice guide](docs/voice-engine-scope.md); `--tts kokoro` |
 | Edge speech | Companion extra; `--tts edge` |
 | Cerebras chat | `CEREBRAS_API_KEY` |
 | Cartesia speech | `CARTESIA_API_KEY`, `CARTESIA_VOICE_ID`; `--tts cartesia` |

@@ -26,7 +26,7 @@ def main():
     parser.add_argument("--text", action="store_true", help="type and read replies without loading voice models")
     parser.add_argument("--asr", choices=["local", "groq", "google"], help="speech to text (overrides the config)")
     parser.add_argument("--language", help="Groq speech language, such as en, hi, or auto")
-    parser.add_argument("--tts", choices=["sovits", "fish", "windows", "cartesia", "edge"], help="her voice (overrides the config)")
+    parser.add_argument("--tts", choices=["sovits", "fish", "windows", "cartesia", "edge", "kokoro", "elevenlabs"], help="her voice (overrides the config)")
     parser.add_argument("--check-ins", action="store_true", help="show a local check-in every ten minutes")
     parser.add_argument("--watch-games", action="store_true", help="show a HUD notice when supported games start or stop")
     parser.add_argument("--barge-in", action="store_true", help="interrupt speech with the microphone, for headset use")
@@ -268,16 +268,20 @@ def main():
             print(f"Riruru: {answer}")
             runtime.message("assistant", answer)
             companion.spoken(answer)
-            clip = tts.speak(answer, cfg, emotion=emotion)
-            print(f"[time] transcription {transcribed-stopped:.1f}s | "
-                  f"reply {answered-transcribed:.1f}s | voice {perf_counter()-answered:.1f}s")
             viewer.status("Speaking", emotion)
             io_phase = "output"
-            viewer.transcript(answer)
+
+            def play_segment(sentence, path, stop_event):
+                viewer.transcript(sentence)
+                viewer.play(path, stop_event)
+
+            def deliver(stop_event):
+                tts.play_sentences(answer, dict(cfg), emotion, stop_event, play_segment)
+
             if args.barge_in and cfg["wake_word"] and awake:
-                interruption = asr.play_with_barge_in(lambda event: viewer.play(clip, event))
+                interruption = asr.play_with_barge_in(deliver)
             else:
-                viewer.play(clip, runtime.interrupt)
+                deliver(runtime.interrupt)
             companion.spoken(answer)
         except (KeyboardInterrupt, EOFError):
             stop.set()

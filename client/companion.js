@@ -1,3 +1,5 @@
+import { drawWaveform } from './voice-waveform.js';
+import { mountReferenceEditor } from './voice-reference.js';
 /** Companion controls share the Python runtime used by the microphone. */
 export function setupCompanion(dock) {
   if (dock.querySelector('#companion-controls')) return;
@@ -13,12 +15,39 @@ export function setupCompanion(dock) {
       <label>Assistant name<input name="assistant_name" maxlength="120"></label>
       <label>Your name<input name="user_name" maxlength="120"></label>
       <label>Personality<select name="personality"><option>warm</option><option>playful</option><option>soft</option><option>professional</option><option>quiet</option><option>energetic</option></select></label>
-      <label>Voice<select name="tts"><option value="windows">Windows female voice</option><option value="edge">Edge neural voice</option><option value="cartesia">Cartesia</option><option value="fish">Fish Audio</option><option value="sovits">GPT-SoVITS</option></select></label>
+      <label>Voice<select name="tts"><option value="windows">Windows female voice</option><option value="edge">Edge neural voice</option><option value="elevenlabs">ElevenLabs</option><option value="kokoro">Kokoro local (optional)</option><option value="cartesia">Cartesia</option><option value="fish">Fish Audio</option><option value="sovits">GPT-SoVITS</option></select></label>
+      <label>ElevenLabs speaker ID<input name="eleven_voice" maxlength="120"></label>
+      <details><summary>Design a voice with ElevenLabs</summary>
+      <label>Voice description<textarea id="design-description" maxlength="1000"></textarea></label>
+      <button type="button" id="design-generate">Generate candidates using ElevenLabs credits</button>
+      <label>Voice name<input id="design-name" maxlength="70"></label><div id="design-results"></div></details>
+      <label>Installed Windows voice<select name="windows_voice"><option value="">Preferred installed female voice</option></select></label>
+      <button type="button" id="load-voices">Load installed voices</button>
+      <label>Available Edge voices<select id="edge-voice-list"><option value="">Load available voices</option></select></label>
+      <button type="button" id="load-edge-voices">Load Edge voices</button>
+      <label>Kokoro voice<select name="kokoro_voice"><option value="af_heart">af_heart</option></select></label>
+      <button type="button" id="load-kokoro-voices">Load installed Kokoro voices</button>
+      <label>Preview emotion<select id="preview-emotion"><option>neutral</option><option>joy</option><option>affection</option><option>shyness</option><option>excitement</option><option>sadness</option><option>curiosity</option><option>tiredness</option></select></label>
+      <label>Preview text<input id="voice-preview-text" maxlength="500" value="Hello, senpai. It's lovely to see you."></label>
+      <button type="button" id="preview-voice">Generate preview A</button>
+      <audio id="voice-preview" controls></audio><canvas style="width:100%;height:52px" hidden aria-label="Preview a waveform" id="wave-a"></canvas><a id="download-a" hidden>Download A</a>
+      <button type="button" id="preview-b">Generate preview B</button>
+      <audio id="voice-preview-b" controls></audio><canvas style="width:100%;height:52px" hidden aria-label="Preview b waveform" id="wave-b"></canvas><a id="download-b" hidden>Download B</a>
+      <label>Save voice profile<input id="voice-profile-name" maxlength="70" placeholder="Profile name"></label>
+      <button type="button" id="save-voice-profile">Save voice profile</button>
+      <label>Saved profiles<select id="voice-profiles"><option value="">Choose a saved profile</option></select></label>
+      <div class="companion-actions"><button type="button" id="refresh-voice-profiles">Refresh</button><button type="button" id="select-voice-profile">Use profile</button><button type="button" id="delete-voice-profile">Delete</button></div>
+      <button type="button" id="link-voice">Link selected profile to current avatar preset</button>
+      <button type="button" id="unlink-voice">Unlink current avatar preset</button>
+      <button type="button" id="export-profile">Download selected profile JSON</button>
+      <label>Import profile JSON<input type="file" id="import-profile" accept=".json"></label>
       <label>Edge voice<input name="edge_voice" placeholder="en-US-JennyNeural"></label>
       <label>Gemini Live voice<select name="gemini_voice"><option>Kore</option><option>Aoede</option><option>Leda</option><option>Zephyr</option><option>Puck</option></select></label>
+      <label><input name="voice_adapt" type="checkbox" checked>Adapt delivery to conversation emotion</label>
       <label>Voice rate<input name="voice_rate" type="range" min="-5" max="8" value="0"></label>
       <label>Voice pitch<input name="voice_pitch" type="range" min="-5" max="8" value="0"></label>
-      <label>Speech language<input name="asr_language" placeholder="en, hi or auto" maxlength="12"></label>
+      <label>Pronunciation dictionary (JSON)<textarea name="pronunciations" placeholder='{"Riruru":"Ree roo roo"}'>{}</textarea></label>
+      <label>Speech recognition language<input name="asr_language" placeholder="en, hi or auto" maxlength="12"></label>
       <label>Weather city<input name="home_city" maxlength="120"></label>
       <button type="button" id="load-devices">Load audio devices</button>
       <label>Microphone<select name="mic_name"><option value="">System default</option></select></label>
@@ -75,6 +104,10 @@ export function setupCompanion(dock) {
   copied.append(copiedText, tools, dismiss);document.body.append(copied);
   const result = panel.querySelector('#control-result');
   const form = panel.querySelector('#settings-form');
+  const previewUrls = new Map();
+  const players = [...panel.querySelectorAll('audio')];
+  for (const player of players) player.onplay = () => players.filter(other => other !== player).forEach(other => other.pause());
+  mountReferenceEditor(form, call, run, result);
   let state, messagesKey, configured = false, clipboardRevision = 0;
   async function call(path, body) {
     const response = await fetch(path, body === undefined ? {} : {
@@ -118,6 +151,11 @@ export function setupCompanion(dock) {
     e.preventDefault();
     const values = {};
     for (const input of form.elements) if (input.name) {
+      if (input.name === 'pronunciations') {
+        try { values.pronunciations = JSON.parse(input.value || '{}'); }
+        catch { result.textContent = 'Enter the pronunciation dictionary as a JSON object.'; return; }
+        continue;
+      }
       values[input.name] = input.type === 'checkbox' ? input.checked
         : input.type === 'range' ? Number(input.value) : input.value;
     }
@@ -131,6 +169,135 @@ export function setupCompanion(dock) {
       select.value = current;
       select.dataset.loaded = '1';
     }
+  });
+  panel.querySelector('#load-voices').onclick = () => void run(async () => {
+    const voices = await call('/api/voices'), select = form.elements.namedItem('windows_voice');
+    const current = select.value || state?.settings.windows_voice || '';
+    select.replaceChildren(new Option('Preferred installed female voice', ''), ...voices.map(v => new Option(v.name + ' (' + v.language + ')', v.name)));
+    select.value = current;
+    result.textContent = voices.length ? `${voices.length} installed female voices available.` : 'No female Windows desktop voices found.';
+  });
+  panel.querySelector('#load-edge-voices').onclick = () => void run(async () => {
+    const voices=await call('/api/edge-voices'), select=panel.querySelector('#edge-voice-list');
+    select.replaceChildren(new Option('Choose an Edge voice',''), ...voices.map(v=>new Option(v.name+' ('+v.language+')',v.name)));
+    select.value=form.elements.namedItem('edge_voice').value;
+    result.textContent=`${voices.length} Edge voices available.`;
+  });
+  panel.querySelector('#load-kokoro-voices').onclick=()=>void run(async()=>{
+    const voices=await call('/api/kokoro-voices'),select=form.elements.namedItem('kokoro_voice'),current=select.value;
+    const names = {af_heart:'Riruru',af_nicole:'Yuki',af_bella:'Akari',af_kore:'Rei',bf_emma:'Evelyn',
+      af_sky:'Luna',af_nova:'Hikari',bf_isabella:'Violet',af_sarah:'Sakura',af_alloy:'Iris',
+      af_jessica:'Airi',af_aoede:'Aurora',bf_lily:'Miyu',af_river:'Noir',bf_alice:'Hana'};
+    select.replaceChildren(...voices.map(v=>new Option((names[v] || v)+' · '+v,v)));if(voices.includes(current))select.value=current;
+    result.textContent=`${voices.length} installed Kokoro voices available.`;
+  });
+  panel.querySelector('#edge-voice-list').onchange = e => { if(e.target.value) form.elements.namedItem('edge_voice').value=e.target.value; };
+  async function renderPreview(slot) {
+    const response = await fetch('/api/voice-preview', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+      text:panel.querySelector('#voice-preview-text').value,emotion:panel.querySelector('#preview-emotion').value,provider:form.elements.namedItem('tts').value,
+      voice:form.elements.namedItem(({windows:'windows_voice',edge:'edge_voice',kokoro:'kokoro_voice'})[form.elements.namedItem('tts').value]||'windows_voice').value,
+      rate:Number(form.elements.namedItem('voice_rate').value),pitch:Number(form.elements.namedItem('voice_pitch').value)})});
+    if (!response.ok) throw Error((await response.json()).error || 'Voice preview failed.');
+    const blob = await response.blob();
+    if (previewUrls.has(slot)) URL.revokeObjectURL(previewUrls.get(slot));
+    const url = URL.createObjectURL(blob);
+    previewUrls.set(slot, url);
+    const player = players[slot === 'a' ? 0 : 1];
+    player.src = url;
+    const download = panel.querySelector('#download-' + slot);
+    download.href = url;
+    download.download = 'riruru-' + slot + (blob.type === 'audio/mpeg' ? '.mp3' : '.wav');
+    download.hidden = false;
+    await player.play();
+    await drawWaveform(panel.querySelector("#wave-" + slot), blob, player);
+  }
+  for (const [id, slot] of [['preview-voice','a'], ['preview-b','b']]) {
+    const button = panel.querySelector('#' + id);
+    button.onclick = () => void run(async () => {
+      button.disabled = true;
+      try { await renderPreview(slot); } finally { button.disabled = false; }
+    });
+  }
+  panel.querySelector('#design-generate').onclick = () => void run(async () => {
+    const description = panel.querySelector('#design-description').value;
+    const candidates = await call('/api/voice-design', {description});
+    const list = panel.querySelector('#design-results');
+    list.replaceChildren();
+    for (const candidate of candidates) {
+      const player = document.createElement('audio');
+      player.controls = true;
+      player.src = 'data:audio/mpeg;base64,' + candidate.audio;
+      const save = document.createElement('button');
+      save.type = 'button';
+      save.textContent = 'Save this candidate to ElevenLabs';
+      save.onclick = () => void run(async () => {
+        const {voice} = await call('/api/voice-design/save', {id:candidate.id,description,name:panel.querySelector('#design-name').value});
+        form.elements.namedItem('eleven_voice').value = voice;
+        form.elements.namedItem('tts').value = 'elevenlabs';
+        result.textContent = 'Voice created. Save settings to use it for conversation.';
+      });
+      list.append(player,save);
+    }
+  });
+  const bindingKey = 'riruru.voiceBindings.v1';
+  const bindings = () => JSON.parse(localStorage.getItem(bindingKey) || '{}');
+  const chosen = () => panel.querySelector('#voice-profiles').value;
+  panel.querySelector('#link-voice').onclick = () => void run(async () => {
+    if (!chosen()) throw Error('Choose a saved profile first.');
+    const preset = window.RiruruStudio.getPreset();
+    await call('/api/voice-profile/select',{id:chosen()});
+    localStorage.setItem(bindingKey,JSON.stringify({...bindings(),[preset]:chosen()}));
+    result.textContent = 'Linked voice to ' + preset;
+  });
+  panel.querySelector('#unlink-voice').onclick = () => void run(async () => {
+    const data = bindings(); delete data[window.RiruruStudio.getPreset()];
+    localStorage.setItem(bindingKey,JSON.stringify(data)); result.textContent='Voice unlinked.';
+  });
+  let restoring = Promise.resolve();
+  function restoreBinding(preset) {
+    restoring = restoring.then(()=>run(async()=>{
+      const id = bindings()[preset];
+      if(id) await call('/api/voice-profile/select',{id});
+    }));
+  }
+  addEventListener('riruru:preset',e=>restoreBinding(e.detail));
+  addEventListener('riruru:ready',e=>restoreBinding(e.detail.getPreset()));
+  panel.querySelector('#export-profile').onclick=()=>void run(async()=>{
+    const row=(await call('/api/voice-profiles')).find(p=>p.id===chosen());
+    if(!row)throw Error('Choose a profile first.');
+    const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,name:row.name,settings:row.settings},null,2)],{type:'application/json'}));
+    const link=document.createElement('a');link.href=url;link.download='riruru-voice.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  });
+  panel.querySelector('#import-profile').onchange=e=>void run(async()=>{
+    const file=e.target.files[0];if(!file)return;
+    if(file.size>20000)throw Error('Voice profile exceeds 20 KB.');
+    const row=JSON.parse(await file.text());
+    if(row.version!==1)throw Error('Unsupported voice profile version.');
+    await call('/api/voice-profile/save',{name:row.name,settings:row.settings});await refreshProfiles();e.target.value='';
+  });
+  async function refreshProfiles() {
+    const profiles=await call('/api/voice-profiles'), select=panel.querySelector('#voice-profiles');
+    select.replaceChildren(new Option('Choose a saved profile',''),...profiles.map(p=>new Option(p.name,p.id)));
+  }
+  panel.querySelector('#refresh-voice-profiles').onclick=()=>void run(refreshProfiles);
+  panel.querySelector('#save-voice-profile').onclick=()=>void run(async()=>{
+    const settings={};for(const key of ['tts','windows_voice','edge_voice','kokoro_voice','voice_rate','voice_pitch']){
+      const input=form.elements.namedItem(key);settings[key]=input.type==='range'?Number(input.value):input.value;
+    }
+    await call('/api/voice-profile/save',{name:panel.querySelector('#voice-profile-name').value,settings});
+    await refreshProfiles();result.textContent='Voice profile saved on this device.';
+  });
+  panel.querySelector('#select-voice-profile').onclick=()=>void run(async()=>{
+    const profile=await call('/api/voice-profile/select',{id:panel.querySelector('#voice-profiles').value});
+    for(const [key,value] of Object.entries(profile.settings)){
+      const input=form.elements.namedItem(key);
+      if(input instanceof HTMLSelectElement && ![...input.options].some(o=>o.value===value))input.add(new Option(value,value));
+      input.value=value;
+    }
+    result.textContent='Voice selected. Changes apply between turns.';
+  });
+  panel.querySelector('#delete-voice-profile').onclick=()=>void run(async()=>{
+    await call('/api/voice-profile/delete',{id:panel.querySelector('#voice-profiles').value});await refreshProfiles();
   });
   panel.querySelector('#paste-clipboard').onclick = () => void run(async () => {
     const text = await navigator.clipboard.readText();
@@ -166,7 +333,7 @@ export function setupCompanion(dock) {
   addEventListener('riruru:hud', ({ detail }) => {
     if (!detail.companion) return;
     state = detail.companion;
-    for (const key of ['tts','edge_voice','voice_rate','voice_pitch']) form.elements.namedItem(key).disabled = state.mode === 'live';
+    for (const key of ['tts','edge_voice','windows_voice','kokoro_voice','voice_rate','voice_pitch']) form.elements.namedItem(key).disabled = state.mode === 'live';
     if (!state.settings.clipboard_watch) copied.hidden = true;
     if (state.settings.clipboard_watch && state.clipboard?.revision !== clipboardRevision) {
       clipboardRevision = state.clipboard.revision;
@@ -180,7 +347,8 @@ export function setupCompanion(dock) {
           voice_rate:0, voice_pitch:0, asr_language:'en', gemini_voice:'Kore'};
         const value = state.settings[input.name] ?? defaults[input.name] ?? (input.name === 'tts' ? state.voice : input.name === 'open_browser' ? true : undefined);
         if (value !== undefined) {
-          if (input.type === 'checkbox') input.checked = value;
+          if (input.name === 'pronunciations') input.value = JSON.stringify(value);
+          else if (input.type === 'checkbox') input.checked = value;
           else {
             if (input instanceof HTMLSelectElement && ![...input.options].some(o => o.value === value)) input.add(new Option(value, value));
             input.value = value;

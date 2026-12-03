@@ -27,6 +27,13 @@ _HEALTH_TIMEOUT = 15
 
 
 def check(cfg):
+    if cfg['tts'] == 'elevenlabs':
+        need_key('ELEVENLABS_API_KEY', 'ElevenLabs voice')
+        return
+    if cfg['tts'] == 'kokoro':
+        from riko.voice_kokoro import available
+        available()
+        return
     if cfg["tts"] == "windows":
         if sys.platform != "win32":
             sys.exit("[setup] Windows speech requires Windows. Select --tts sovits or --tts fish.")
@@ -41,6 +48,9 @@ def check(cfg):
         return
 
     ref_audio = ROOT / cfg["sovits"]["ref_audio_path"]
+    if cfg.get("reference_id"):
+        from riko.voice_reference import filename
+        ref_audio = filename(cfg["reference_id"])
     if not ref_audio.exists():
         sys.exit(f"[setup] Voice sample not found: {ref_audio}")
 
@@ -67,17 +77,45 @@ def check(cfg):
     print(f"[setup] GPT-SoVITS is running at {cfg['sovits']['url']}")
 
 
-def speak(text, cfg, *, emotion="neutral"):
-    """Make her say `text`. Returns the path of the WAV file."""
-    if cfg["tts"] == "windows":
+def synthesize(text, cfg, *, emotion="neutral"):
+    """Return encoded audio without modifying the active conversation clip."""
+    if cfg.get("voice_adapt") is False:
+        emotion = "neutral"
+    dictionary = cfg.get("pronunciations") or {}
+    if dictionary:
+        words = "|".join(re.escape(word) for word in sorted(dictionary, key=len, reverse=True))
+        text = re.sub(r"(?<!\w)(?:" + words + r")(?!\w)", lambda match: dictionary[match[0]], text)
+    if cfg["tts"] == "elevenlabs":
+        from riko.voice_design import speak as eleven_speak
+        return eleven_speak(text, cfg)
+    if cfg["tts"] == "kokoro":
+        from riko.voice_kokoro import synthesize as kokoro_synthesize
+        audio = kokoro_synthesize(text, cfg, emotion)
+    elif cfg["tts"] == "windows":
         audio = _windows(text, emotion, cfg)
     elif cfg["tts"] in {"cartesia", "edge"}:
         audio = _cloud_voice(text, cfg, emotion)
     elif cfg["tts"] == "fish":
         audio = _fish(text, cfg["fish"])
+    elif cfg["tts"] == "sovits":
+        settings = dict(cfg["sovits"])
+        language = cfg.get("speech_language")
+        if language:
+            settings["text_lang"] = language
+        if cfg.get("reference_id"):
+            from riko.voice_reference import filename
+            settings.update(ref_audio_path=str(filename(cfg["reference_id"])), prompt_text=cfg.get("reference_text",""),
+                            prompt_lang=cfg.get("reference_language","en"))
+        audio = _sovits(text, settings)
     else:
-        audio = _sovits(text, cfg["sovits"])
+        raise ValueError('Unsupported voice provider: ' + str(cfg['tts']))
 
+    return audio
+
+
+def speak(text, cfg, *, emotion="neutral", destination=None):
+    """Make her say `text`. Returns the path of the WAV file."""
+    audio = synthesize(text, cfg, emotion=emotion)
     # Re-save through soundfile: Fish's WAV header claims the clip is hours
     # long, and browsers believe it and never fire "ended". This fixes it.
     try:
@@ -93,10 +131,45 @@ def speak(text, cfg, *, emotion="neutral"):
     if len(data) == 0:
         raise RuntimeError(f"[tts] {cfg['tts']} returned an empty audio clip.")
 
-    VOICE_FILE.parent.mkdir(parents=True, exist_ok=True)
-    sf.write(VOICE_FILE, data, sample_rate)
+    destination = destination or VOICE_FILE
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    sf.write(destination, data, sample_rate)
     print(f"[tts] {cfg['tts']}: {len(data) / sample_rate:.1f}s of audio")
-    return VOICE_FILE
+    return destination
+
+
+def play_sentences(text, cfg, emotion, stop, play):
+    """Synthesize one sentence ahead while the previous clip is playing."""
+    from concurrent.futures import ThreadPoolExecutor
+    from uuid import uuid4
+    segments = iter(re.split(r'(?<=[.!?。！？])\s+(?=\S)', text.strip()))
+    folder = VOICE_FILE.parent
+    executor = ThreadPoolExecutor(max_workers=1)
+    paths = []
+
+    def queue(sentence):
+        path = folder / (uuid4().hex + '.wav')
+        paths.append(path)
+        return executor.submit(speak, sentence, cfg, emotion=emotion, destination=path)
+
+    try:
+        sentence = next(segments)
+        pending = queue(sentence)
+        while not stop.is_set():
+            path = pending.result()
+            if stop.is_set():
+                break
+            following = next(segments, None)
+            if following is not None:
+                pending = queue(following)
+            play(sentence, path, stop)
+            if following is None:
+                break
+            sentence = following
+    finally:
+        executor.shutdown(wait=True, cancel_futures=True)
+        for path in paths:
+            path.unlink(missing_ok=True)
 
 
 def _cloud_voice(text, cfg, emotion):
@@ -116,9 +189,9 @@ def _cloud_voice(text, cfg, emotion):
             response.raise_for_status()
             if response.content.startswith(b"RIFF") and response.content[8:12] == b"WAVE":
                 return response.content
-            print("[tts] Cartesia returned invalid audio. Trying Edge.")
+            raise RuntimeError("Cartesia returned invalid audio; the selected voice was not changed.")
         except requests.RequestException as exc:
-            print(f"[tts] Cartesia unavailable ({type(exc).__name__}). Trying Edge.")
+            raise RuntimeError(f"Cartesia is unavailable ({type(exc).__name__}); check your connection and credentials.") from exc
     try:
         import edge_tts
 
@@ -132,10 +205,8 @@ def _cloud_voice(text, cfg, emotion):
         if audio:
             return audio
     except Exception as exc:
-        print(f"[tts] Edge unavailable ({type(exc).__name__}).")
-    if sys.platform == "win32":
-        return _windows(text, emotion, cfg)
-    raise RuntimeError("Cloud speech is unavailable. Install edge-tts or choose another voice.")
+        raise RuntimeError(f"Edge speech is unavailable ({type(exc).__name__}); install edge-tts and check the selected voice and connection.") from exc
+    raise RuntimeError("Edge returned no audio. Check the selected voice and connection.")
 
 
 def _windows(text, emotion="neutral", cfg=None):
@@ -156,6 +227,9 @@ $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
 $femaleVoices = $voice.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Gender -eq 'Female' }
 $selected = $femaleVoices | Sort-Object @{Expression = { $_.VoiceInfo.Name -notlike '*ZIRA*' }} |
     Select-Object -First 1
+if ($env:RIRURU_WINDOWS_VOICE) {
+    $selected = $femaleVoices | Where-Object { $_.VoiceInfo.Name -eq $env:RIRURU_WINDOWS_VOICE } | Select-Object -First 1
+}
 if (-not $selected) {
     throw 'No desktop female speech voice is installed in Windows.'
 }
@@ -183,6 +257,7 @@ try {
             "RIRURU_SPEECH_WAV": str(wav),
             "RIRURU_SPEECH_RATE": str(rate),
             "RIRURU_SPEECH_PITCH": str(pitch),
+            "RIRURU_WINDOWS_VOICE": (cfg or {}).get("windows_voice", ""),
         }
         # File-backed diagnostics avoid waiting on inherited pipe handles from
         # speech/COM child processes after PowerShell has finished writing the WAV.

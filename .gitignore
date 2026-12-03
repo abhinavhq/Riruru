@@ -11,3 +11,4 @@ client/audio/
 .venv/
 __pycache__/
 .riruru/
+models/kokoro/

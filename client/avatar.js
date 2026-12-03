@@ -89,7 +89,7 @@ export async function startAvatar() {
     });
     // Every edit uses the same store as the inspector, including validation, persistence and undo.
     const api = {
-      getAppearance: studio.getAppearance, setAppearance: studio.setAppearance, setPreset: studio.setPreset,
+      getPreset: studio.getPreset, getAppearance: studio.getAppearance, setAppearance: studio.setAppearance, setPreset: studio.setPreset,
       getStage: studio.getStage, setStage: studio.setStage, exportModel: engine.exportModel,
       async importWearable(file, options) {
         const item = await engine.importWearable(file, options);

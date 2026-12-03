@@ -141,6 +141,7 @@ export function mountStudio(element: HTMLElement, bridge: Bridge) {
   }
   const stop = history.store.subscribe(({ look }, prev) => {
     if (look === prev.look) return;
+    if (look.preset !== prev.look.preset) dispatchEvent(new CustomEvent('riruru:preset', {detail: look.preset}));
     if (JSON.stringify(look.appearance) !== JSON.stringify(prev.look.appearance)) void apply(look.appearance);
     if (JSON.stringify(look.stage) !== JSON.stringify(prev.look.stage)) bridge.stage(look.stage);
     clearTimeout(timer);
@@ -164,6 +165,7 @@ export function mountStudio(element: HTMLElement, bridge: Bridge) {
       const look = history.store.getState().look;
       history.update(parseLook({ ...look, stage: { ...look.stage, ...stage } }, catalog));
     },
+    getPreset: () => history.store.getState().look.preset,
     setPreset(id: string) {
       history.update(presetLook(catalog, id));
     },

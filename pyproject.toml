@@ -24,6 +24,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+kokoro = ["kokoro-onnx>=0.4.9"]
 desktop = ["pywebview"]
 companion = [
     "edge-tts",

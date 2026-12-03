@@ -24,7 +24,7 @@ _avatar = None
 _revision = 0
 _session = uuid4().hex
 _allowed = {
-    "assistant_name", "user_name", "personality", "edge_voice", "asr_language",
+    "assistant_name", "user_name", "personality", "edge_voice", "voice_adapt", "reference_id", "reference_text", "speech_language", "reference_language", "pronunciations", "eleven_voice", "windows_voice", "kokoro_voice", "asr_language",
     "mic_name", "speaker_name", "check_ins", "watch_games", "morning_briefing",
     "home_city", "open_browser", "voice_rate", "voice_pitch", "native_reminders", "tts", "gemini_voice", "semantic_memory", "clipboard_watch",
 }
@@ -48,21 +48,34 @@ def validate(values):
         raise ValueError("Unsupported settings.")
     result = {}
     for key, value in values.items():
-        if key in {"check_ins", "watch_games", "morning_briefing", "open_browser", "native_reminders", "semantic_memory", "clipboard_watch"}:
+        if key in {"voice_adapt", "check_ins", "watch_games", "morning_briefing", "open_browser", "native_reminders", "semantic_memory", "clipboard_watch"}:
             if not isinstance(value, bool):
                 raise ValueError(key + " must be true or false.")
+        elif key == "pronunciations":
+            if not isinstance(value, dict) or len(value) > 80 or any(
+                not isinstance(k, str) or not isinstance(v, str) or not 1 <= len(k.strip()) <= 60
+                or not 1 <= len(v.strip()) <= 100 or not k.isprintable() or not v.isprintable()
+                for k, v in value.items()
+            ):
+                raise ValueError("Use up to 80 word-to-pronunciation entries.")
         elif key in {"voice_rate", "voice_pitch"}:
             if type(value) is not int or not -5 <= value <= 8:
                 raise ValueError("Voice adjustments must be integers from -5 to 8.")
         elif not isinstance(value, str) or len(value) > 120 or any(ord(c) < 32 for c in value):
             raise ValueError("Invalid " + key + ".")
+        if key in {"speech_language", "reference_language"} and value not in {"auto","en","ja","ko","zh","hi"}:
+            raise ValueError("Unsupported language.")
+        if key == "reference_id" and value:
+            from riko.voice_reference import filename
+            if not filename(value).is_file():
+                raise ValueError("Reference recording is missing.")
         if key == "personality" and value not in _personalities:
             raise ValueError("Choose a supported personality.")
         if key in {"assistant_name", "edge_voice"} and not value.strip():
             raise ValueError(key + " cannot be empty.")
         if key == "asr_language" and value and not (value == "auto" or value.replace("-", "").isalpha()):
             raise ValueError("Use a language code such as en, hi, or auto.")
-        if key == "tts" and value not in {"windows", "edge", "cartesia", "fish", "sovits"}:
+        if key == "tts" and value not in {"windows", "edge", "cartesia", "fish", "sovits", "kokoro", "elevenlabs"}:
             raise ValueError("Choose a supported voice service.")
         if key == "gemini_voice" and value not in {"Kore", "Aoede", "Leda", "Zephyr", "Puck"}:
             raise ValueError("Choose a supported Gemini voice.")
