@@ -11,7 +11,7 @@ cd D:\riko_project-main\riko_project-main
 
 `lite_default: true` is configured for this Windows laptop. The command opens the avatar page automatically, selects lightweight speech/rendering and listens for **Hey Riruru**. Click **Greet Riruru** once in the opened page to allow browser audio. One wake phrase starts a conversation. Say **Go to sleep** to end it. Ctrl+C exits.
 
-`main.py --lite` remains supported. Use `--full` to select full rendering and the speech services from the character config. A look saved in the studio restores on the same browser origin. Gothic Automata is the initial preset, and Crimson Noir remains interchangeable.
+`main.py --lite` remains supported. Use `--full` to select non-Lite rendering and the speech services from the character config. A look saved in the studio restores on the same browser origin. Crimson Noir is the fresh-browser default. Gothic Automata, Midnight Elegance, Soft Cherry and Cyber Noir remain selectable.
 
 | Mode | Command |
 |---|---|
@@ -153,7 +153,7 @@ Run the optional real-audio browser check from the repository root.
 uv run --isolated --no-project --python 3.12 --with playwright python tools/verify_companion_browser.py
 ```
 
-The last command uses installed Edge, an isolated local server, a simulated waiting microphone and actual Windows SAPI synthesis. It checks a typed clock command, Gothic Automata, browser audio playback and nonzero visemes. System-changing commands, messaging, scheduled-task registration and external API routes use mocks in the unit tests.
+The last command uses installed Edge, an isolated local server, a simulated waiting microphone and actual Windows speech synthesis. It checks Crimson Noir, all five preset exports/reimports, PNG capture, a typed clock command, browser audio playback and nonzero visemes. System-changing commands, messaging, scheduled-task registration and external API routes use mocks in the unit tests.
 
 External cloud services, a real microphone recording, a physical phone/headset and every native device/driver are separate integration checks. Required credentials, sign-in sessions, local Ollama models and hardware are supplied by the operator. Native desktop settings and scheduled tasks currently target Windows. Other operating systems retain the Python/browser components, while equivalent native automation adapters would need further implementation.
 

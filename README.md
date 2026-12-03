@@ -1,437 +1,258 @@
-<picture>
-  <source width="100%" srcset="./docs/banner-dark.png" media="(prefers-color-scheme: dark)" />
-  <source width="100%" srcset="./docs/banner-light.png" media="(prefers-color-scheme: light), (prefers-color-scheme: no-preference)" />
-  <img width="100%" src="./docs/banner-light.png" alt="Project Riko" />
-</picture>
+# Riruru
 
-<h1 align="center">Project Riko</h1>
+**An expressive 3D anime companion with voice conversation, a customizable VRM avatar and Windows assistant tools.**
 
-<p align="center">
-  <b>Talk to her out loud. She talks back.</b><br />
-  An anime AI companion that runs on your own PC, with her own voice and a 3D avatar that lip-syncs every word.
-</p>
+Riruru combines a Python companion backend with a local browser character studio. Talk to her using **Hey Riruru**, type in companion tools, customize her appearance, and export the selected character as VRM or GLB.
 
-<p align="center">
-  <a href="https://www.youtube.com/@JustRayen"><img src="https://img.shields.io/badge/YouTube-Just_Rayen-FF0000?style=for-the-badge&logo=youtube&logoColor=white" alt="YouTube: Just Rayen" /></a>
-  <a href="https://patreon.com/RayenAI"><img src="https://img.shields.io/badge/Patreon-RayenAI-FF424D?style=for-the-badge&logo=patreon&logoColor=white" alt="Patreon: RayenAI" /></a>
-  <a href="https://discord.gg/rayenai"><img src="https://img.shields.io/discord/1278117138909102170?style=for-the-badge&logo=discord&logoColor=white&label=Discord&color=5865F2" alt="Discord" /></a>
-</p>
-<p align="center">
-  <img src="https://img.shields.io/badge/version-50K_snapshot-8A5CF6" alt="Version: 50K snapshot" />
-  <img src="https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white" alt="Python 3.11+" />
-  <img src="https://img.shields.io/badge/uv-package_manager-DE5FE9?logo=uv&logoColor=white" alt="uv" />
-  <img src="https://img.shields.io/badge/platform-Windows_%7C_Linux-555" alt="Windows | Linux" />
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/rayenfeng/riko_project?color=1fa669" alt="MIT license" /></a>
-</p>
+The project extends [Project Riko](https://github.com/rayenfeng/riko_project). Its existing voice loop, character identity and rig remain the foundation of this version.
 
-> [!IMPORTANT]
-> **This is the 50K snapshot: a complete Riko, open source and yours to keep.** It's frozen at this release, so it stays a stable base to build on.
->
-> Riko keeps growing on **[Patreon](https://patreon.com/RayenAI)**, home of the Full Source and the Desktop App. [See how they compare.](#three-ways)
->
-> GitHub issues aren't monitored, so there's no support here.
+![Riruru — Crimson Noir character studio](docs/riruru-crimson-face.png)
 
-## 🦊 Meet Riruru
+## Current capabilities
 
-Riruru is a voice companion you set up yourself. Press Enter and talk. She hears you, comes up with a reply (usually a snarky one), and says it out loud while her lips move along on screen.
-
-This project extends the open-source Riko voice loop with Riruru's rigged 3D studio, companion controls and desktop tools. Speech recognition, chat, voice synthesis, memory, actions and rendering live in separate modules.
-
-Her personality, her avatar and her voice all live in one config file. Making her yours takes a few minutes.
-
-## ✨ What she can do
-
-| | |
+| Area | Included functionality |
 |---|---|
-| 🎙️ **Listens** | Push-to-talk. Press Enter, speak, press Enter. |
-| 👂 **Understands** | Speech to text with [Faster-Whisper](https://github.com/SYSTRAN/faster-whisper) on your own PC, or [Groq](https://console.groq.com)'s fast online Whisper. |
-| 🧠 **Thinks** | Replies come from OpenAI GPT, in whatever personality you write for her. |
-| 📝 **Keeps the conversation** | The chat is saved to `chat_history.json`, so she picks up where you left off. |
-| 🗣️ **Speaks** | Clones a voice from a short clip with [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS), or uses any voice on [Fish Audio](https://fish.audio/?fpr=rayen10). |
-| 💃 **Shows up** | A VRM avatar in your browser that lip-syncs to her voice. Drag to spin her around, right-drag to move her, scroll to zoom. |
-| 🎭 **Becomes anyone** | Personality, avatar and voice are all set in one file. |
-| ✅ **Tells you what's missing** | Before she starts, a quick check catches a missing key, server or file and tells you how to fix it. |
+| Conversation | Wake-word activation, follow-up conversation, typed chat, optional Enter or Ctrl+Space recording, configurable personality and persistent history |
+| Speech | Local or cloud transcription; installed female Windows speech; configurable Edge, Cartesia, Fish Audio and GPT-SoVITS providers |
+| 3D character | Genuine rigged VRM 1.0 avatar, expression blending, blinking, eye contact, breathing, spring motion and audio-reactive mouth movement |
+| Customization | Five presets, nine hair cuts with independent fringes, nine facial sculpt controls, makeup, iris colors, clothing materials and accessories |
+| Character studio | Orbit/pan/zoom, five camera views, eight lighting palettes, graphics resolution controls, screenshot capture, fullscreen and automatic rotation |
+| Persistence and export | Undo/redo, local preset library, JSON looks, fitted wearable GLB import, and VRM/GLB export with output reloading |
+| Web tools | Search, website-name resolution, browser selection, public-page reading/scraping, controlled-site interaction and YouTube controls |
+| Personal tools | Notes, SQLite memory, timers, reminders, document reading, supported file operations, undo and morning briefings |
+| Windows tools | Supported app launchers, media shortcuts, volume/brightness settings, hardware readings and optional login startup |
+| Optional integrations | Gemini Live audio/search, local Ollama chat/vision/semantic memory, messaging, phone dashboard, floating desktop window and WebXR |
 
-## ⚙️ How it works
+Features that depend on a provider, installed application, sign-in session or device require that integration to be configured. Riruru handles supported commands; arbitrary autonomous computer operation is outside the current implementation. Song creation and singing commands are not included.
 
-```mermaid
-flowchart LR
-    you(["🎙️ You talk"]) --> ears["👂 Ears<br/>Faster-Whisper or Groq"]
-    ears --> brain["🧠 Brain<br/>OpenAI GPT"]
-    brain --> voice["🗣️ Voice<br/>GPT-SoVITS or Fish Audio"]
-    voice --> face(["💃 Face<br/>VRM avatar + lip sync"])
+## Requirements
+
+- **Windows 11** for the documented Lite setup and native desktop controls.
+- **Python 3.11+**, installed directly or managed by `uv`.
+- A browser with WebGL support. Current browser integration checks use Microsoft Edge.
+- A microphone for voice input and an installed female Windows speech voice for `--tts windows`.
+- Internet access and configured credentials for cloud chat/transcription providers.
+- Node.js/npm only when rebuilding or testing the studio interface. Prebuilt browser bundles are included.
+
+A dedicated graphics card is not required for Lite mode. The default settings target ordinary laptops with integrated graphics and 16 GB RAM, but response time depends on available memory, drivers, network and provider latency. First-run speech models may download locally.
+
+## Install
+
+Install Git and `uv` if needed, then open PowerShell:
+
+```powershell
+git clone https://github.com/abhinavhq/Riruru.git
+cd Riruru
+uv sync
 ```
 
-Each step is one file, and `main.py` runs them in a loop:
+If you downloaded a ZIP, open PowerShell inside the extracted folder containing `main.py` and run `uv sync` there.
 
-| Step | File | What it does |
-|---|---|---|
-| 👂 Ears | `riko/asr.py` | Records you between the two Enters, turns it into text |
-| 🧠 Brain | `riko/llm.py` | Sends the chat to OpenAI, saves her answer to the history |
-| 🗣️ Voice | `riko/tts.py` | Turns her answer into a voice clip |
-| 💃 Face | `riko/viewer.py` + `client/index.html` | Plays the clip on the avatar page and moves her mouth with it |
+Create your local configuration file once:
 
-## 🚀 Quick start
+```powershell
+Copy-Item .env.example .env
+notepad .env
+```
 
-### Integrated Riruru
+The default chat route uses Groq's OpenAI-compatible API. **Despite its legacy name, `OPENAI_API_KEY` stores a Groq key for this default configuration.** Set the following locally:
 
-Run `.\.venv\Scripts\python.exe main.py` from the project folder. Lightweight mode is the configured default for this Windows laptop, and the Riruru viewer opens automatically. Crimson Noir is the fresh-browser default; previously saved looks continue restoring. Click **Greet Riruru** once to enable browser voice playback, then say **Hey Riruru**. Open **companion tools** for typed chat, memory, settings, audio devices and additional integrations.
+```dotenv
+OPENAI_API_KEY=your_groq_chat_key
+GROQ_API_KEY=your_groq_transcription_key
+```
 
-The [integrated companion guide](docs/companion-features.md) covers the combined feature set from the supplied Riko, Mark LV and JOI briefs, configuration, commands, verification and remaining integration requirements. Existing `--lite` commands remain valid. Use `--full` for the configured full rendering/speech setup.
+The same Groq account key can be assigned to both variables. `GROQ_API_KEY` is optional when using local transcription. A real OpenAI key is used only after explicitly selecting `llm_provider: openai` and a model available to that account.
 
-### Riruru character studio
+`.env` is ignored by Git. Keep credentials there rather than in source code or shared screenshots. Cloud providers have their own quotas and billing; this project does not require a ChatGPT subscription.
 
-Run `main.py --studio` to customize Riruru in your browser without starting voice services.
-Open [the studio](http://127.0.0.1:8080/?preview=studio&lite=1) to switch between five character presets,
-edit hair, sculpt the face, change outfits and accessories, try expressions and animations,
-save presets, import fitted GLB wearables and export VRM 1.0 or GLB.
-The studio also opens with the normal `main.py --lite` companion.
-See [the studio guide](client/studio/README.md) for setup, customization, asset requirements,
-the companion API and visual/physics limitations.
-The [premium brief coverage](docs/premium-avatar.md) lists implemented upgrades and exact missing production assets.
+## Start Riruru
 
-### Windows without a dedicated GPU
-
-From this project folder, run the lightweight voice mode:
+From the folder containing `main.py`:
 
 ```powershell
 .\.venv\Scripts\python.exe main.py --lite
 ```
 
-Open [Riruru's lightweight preview](http://127.0.0.1:8080/?preview=original-wine&lite=1),
-click **Greet Riruru**, and wait for **Audio ready**. When the terminal says
-**Waiting for "Hey Riruru"**, say **“Hey Riruru”**, wait for the chime, and speak
-your command. A short pause sends it automatically. After each reply, keep
-speaking when the terminal shows **Listening**. One wake phrase starts the
-conversation. Say **Go to sleep** or wait two minutes without speaking to end
-it. To use Enter again, run `main.py --lite --push-to-talk`.
+The avatar page opens automatically at [the local studio](http://127.0.0.1:8080/?preview=studio&lite=1).
 
-The wake phrase is checked on your PC with Whisper Tiny English, which may
-download on first launch. Listening pauses while Riruru answers. Press Ctrl+C
-in the terminal to stop the app and release the microphone. When using Groq in
-wake-word mode, speech recognition defaults to English. Pass `--language auto`
-for language detection or `--language hi` for Hindi commands.
-This mode uses an installed female Windows speech voice, preferring Microsoft Zira,
-and caps the rendering resolution
-and frame rate. The project still uses Groq to generate replies with its existing
-LLM key. If `GROQ_API_KEY` is configured, recorded audio is sent to Groq for
-transcription. Use `--lite --asr local` to keep transcription on your PC with the
-smaller English Whisper model, which may download on its first run.
+1. Click **Greet Riruru** once to allow browser audio and wait for **Audio ready**.
+2. When the terminal shows **Waiting for "Hey Riruru"**, say **Hey Riruru**.
+3. Wait for the listening prompt, speak, and pause to send your command.
+4. Continue talking after each reply. One wake phrase starts the conversation.
+5. Say **Go to sleep** or leave the conversation inactive to return to wake listening. Press **Ctrl+C** to quit.
 
-The terminal prints the time taken by transcription, the reply, and voice
-synthesis for each turn. Speech can still take time after you stop recording,
-especially on a slow connection. Use `--tts sovits` or `--tts fish` with
-`--lite` to use a configured custom voice.
+Lite mode selects Groq transcription when its key is present, otherwise local transcription. It uses installed Windows speech unless you override the voice provider or have saved a different provider in settings. Local wake detection remains on the computer.
 
-### Web commands
+`lite_default: true` is included in `character_config.yaml`, so `main.py` also starts Lite mode. Use `--full` to select the configured non-Lite speech services. Full mode does not install those services for you.
 
-You can say or type these commands:
+### Other modes
 
-- **Search for Pokémon** returns a short spoken overview and prints result links.
-- **Open wikipedia.org** opens your default browser.
-- **Open YouTube on Brave Browser** goes directly to YouTube. Riruru remembers
-  that browser for follow-up opens until you say **Open my browser**. Use the
-  site name for services such as Discord, Crunchyroll or GitHub. For unknown
-  names, Riruru opens search results and tells you what happened.
-- **Open Chrome**, **Open wikipedia.org in Edge**, or **Search for Pokémon on
-  Bing in Firefox** chooses where to open the page. **Search for Pokémon in
-  Chrome** uses Google. Your named browser needs to be installed.
-- **Read https://example.com** reads a short summary, while **Scrape https://example.com**
-  prints the page's text in the terminal.
+Prefix each command below with `.\.venv\Scripts\python.exe` or use `uv run`.
 
-Search uses public search results. Page reading works with public HTML and plain
-text, and uses the existing Groq connection to summarize excerpts.
-
-### Desktop assistant
-
-Say **Show commands** in voice mode, or type it when running `main.py --text`.
-
-| Say or type | What Riruru does |
+| Purpose | Command |
 |---|---|
-| Open Notepad, Open Calculator, Open Paint, or Open File Explorer | Starts the Windows app |
-| System status | Reads available RAM and free project drive space |
-| What time is it? or What date is it? | Reads your Windows clock |
-| Find project file README | Displays matching project paths |
-| Take a note: buy tea, then Show notes | Saves and retrieves local notes |
-| Set a timer for five minutes | Prints a completion message and plays a system alert while Riruru runs |
-| Search for Pokémon, then Open result one or Read the first result | Uses the most recent search in this session |
+| Avatar editor without speech services or chat credentials | `main.py --studio` |
+| Typed chat with the avatar | `main.py --text --viewer` |
+| Terminal-only typed chat | `main.py --text` |
+| Press Enter to start/stop recording | `main.py --lite --push-to-talk` |
+| Hold Ctrl+Space to record on Windows | `main.py --lite --hotkey` |
+| Local transcription | `main.py --lite --asr local` |
+| Select Hindi transcription | `main.py --lite --language hi` |
+| List audio devices | `main.py --list-audio` |
+| Choose microphone and fallback speaker indices | `main.py --lite --mic 1 --speaker 3` |
+| Keep automatic browser opening disabled | `main.py --lite --no-browser` |
+| Floating desktop window, after installing the desktop extra | `main.py --desktop` |
+| Optional Gemini native streaming audio | `main.py --lite --live` |
 
-Notes stay in the local `riruru-notes.txt` file. Timers and recent search results
-last for the current Riruru session.
+Browser voice playback uses the browser's output device. `--speaker` selects the terminal playback fallback device. `--barge-in` enables spoken interruptions and is best used with headphones.
 
-### HUD and additional controls
+## Customize the avatar
 
-For direct YouTube control, say **Open YouTube in Brave** (or Edge or Chrome).
-Riruru opens a separate browser window with a temporary profile. Try **Search
-Ben 10 on YouTube**, **Now search for music**, **List videos**, **Click the first
-video**, **Pause video**, **Resume video**, **Video volume up**, **Scroll down**,
-or **Explore YouTube**. Say **Type Ben 10 in the search box** and then **Press
-enter** to fill and submit the search field. **Increase volume** and
-**Decrease brightness** act on Windows. If YouTube shows a consent or sign-in
-screen, handle it directly in the browser.
-You can also say **Search Pokémon** and then **On YouTube** in the next turn.
-After opening a controlled YouTube window, **Search Pokémon** searches that tab.
+**Crimson Noir** is the default on a fresh browser, with wine-red hair, blunt fringe, violet eyes and a black leather outfit. Previously saved looks restore automatically. Select Crimson Noir in the preset menu to change an older saved appearance.
 
-Riruru chooses an emotion for conversational replies. The avatar blends facial
-expressions, gaze, and posture, and Windows speech adjusts pitch and pacing.
-Say **Show emotions** to list the available states, or try **Show joy**,
-**Show surprise**, **Show shyness**, or **Show neutral** in the preview.
+The five built-in presets are:
 
-- In voice mode, say **Play video** followed by a YouTube link, a direct
-  MP4/WebM link, or a title. Say **Stop video** to return to the avatar.
-  YouTube videos need to allow embedded playback. Videos start muted.
-- Use the preview's **Display** menu to choose a local video, preview your
-  screen or camera, or recolor the interface. Screen and camera previews open
-  through the browser's permission prompt and are rendered locally.
-- Use `main.py --lite --hotkey` to hold Ctrl+Space to talk on Windows.
-  `main.py --list-audio` shows the device indices for `--mic` and `--speaker`.
-  The speaker setting applies to terminal playback. Browser audio uses the
-  browser's output device.
-- Say **Recall notes about tea** to search your notes or **Summarize project file README.md**
-  to send a short excerpt to the configured chat model for summarization.
-- Chat and summarization use the configured Groq model and the
-  `fallback_models` list, with request timeouts and temporary cooldowns.
+- **Crimson Noir** — wine layers, blunt fringe, leather jacket and silver accessories.
+- **Gothic Automata** — silver bob, detachable blindfold, embroidered black dress and tall boots.
+- **Midnight Elegance** — dark hime styling, crimson eyes and a black dress.
+- **Soft Cherry** — shoulder-length burgundy styling, brown eyes and a cream knit palette.
+- **Cyber Noir** — burgundy wolf styling, violet eyes and technical streetwear.
 
-### Companion features
+Hair, Face, Wardrobe and Jewelry tabs edit genuine meshes, morph targets and materials. Scene contains expression/motion previews, framing, lighting and resolution settings. Library saves named looks, imports fitted wearable GLB files, and loads/exports JSON presets.
 
-Run the local command and playback regression tests with
-`\.venv\Scripts\python.exe -m unittest discover -s tests -v` from the project
-folder. The test suite substitutes mock functions for system actions and external services.
+**Export → VRM 1.0** preserves the humanoid rig, expressions and spring settings. Facial sculpt edits are baked into the exported base shape. Output bytes are reopened through the model loader before download succeeds. **GLB** provides the selected character for standard glTF tools. Neither file includes the Python assistant or procedural browser animation controller.
 
-| Say or do | Result |
+Start with **Low** graphics quality on integrated graphics. The four quality tiers currently change rendering resolution ceilings; they do not add advanced postprocessing.
+
+See the [studio guide](client/studio/README.md) for controls, wearable preparation and the JavaScript companion API, and [premium brief coverage](docs/premium-avatar.md) for exact asset and implementation gaps.
+
+## Example commands
+
+Say or type **Show commands** for the supported command list. These examples illustrate the available handlers:
+
+| Command | Behavior |
 |---|---|
-| **Remember that I like tea**, **Recall memory about tea**, or **Recall a conversation about tea** | Saves and searches local SQLite memory. Direct statements about a name or preference can also be remembered. |
-| **Remind me to drink water in ten minutes**, **Show reminders**, or **Cancel reminder one** | Saves a reminder locally. Alerts fire while Riruru is running, including overdue reminders on restart. Use the listed ID to cancel. |
-| **Weather in Mumbai**, **Where am I**, **Directions to Mumbai Airport**, **Find cafes near me**, or **Travel time from Mumbai to Pune** | Reads Open-Meteo weather, estimates your city via IP on request, opens Google Maps, or estimates city-to-city driving time without live traffic. Set `home_city` to avoid IP lookup for weather without a city name. |
-| **Bitcoin price**, **Crypto market**, or **Tesla stock** | Shows CoinGecko data or the latest Alpha Vantage daily close and historical RSI. Stocks require `ALPHA_VANTAGE_API_KEY` and very recent prices may be unavailable. |
-| **Headlines about space**, **Wikipedia Ada Lovelace**, or **Play jazz on Spotify** | Reads a headline or opens the requested service. |
-| **Open Spotify**, **Volume down**, **Next track**, **New tab**, or **Show desktop** | Runs a supported Windows shortcut. Browser commands require a supported browser in the foreground. Power actions and Empty Recycle Bin show a Windows confirmation. |
-| **Draft WhatsApp message to mom: I am on my way** | Opens a prefilled draft for a contact listed in `RIRURU_WHATSAPP_CONTACTS`. Review the draft and send it yourself. |
+| `What's the time in Bangalore?` | Uses the OS clock with explicit timezone conversion |
+| `Weather in Mumbai` | Retrieves weather data |
+| `Open YouTube on Brave Browser` | Resolves the site name and selects an installed browser |
+| `Search Pokémon on YouTube` | Searches YouTube; follow with supported video controls |
+| `List videos`, `Click the first video`, `Pause video` | Controls the opened YouTube session |
+| `Control website wikipedia in Brave` | Opens a controlled browser session |
+| `Click link LABEL`, `Type TEXT into FIELD` | Acts on a matching visible element in that session |
+| `Read https://example.com` | Reads and summarizes accessible public page text |
+| `Remember that I like tea` | Stores a local memory |
+| `Remind me to drink water in ten minutes` | Creates a reminder |
+| `Load document PATH`, `Ask document QUESTION` | Reads a supported local document and answers from its excerpt |
+| `Create folder PATH`, `Undo` | Uses a supported file action and its undo history |
+| `Open Task Manager`, `Hardware status` | Opens a supported Windows app or reads system telemetry |
+| `Switch to Soft Cherry`, `Remove blindfold` | Changes the avatar preset or accessory |
 
-Run `main.py --lite --check-ins --watch-games` to opt in to ten-minute HUD
-check-ins and notices when supported games start or stop. Add `--barge-in`
-if using headphones and you want spoken interruptions. Speaker echo may
-trigger interruptions, so it is disabled by default.
+Controlled browsing uses a separate temporary profile. Handle website consent, login and CAPTCHA screens directly. Unknown website names can fall back to search results. File undo is session-bound, and some system actions require a native confirmation.
 
-#### Optional speech and vision
+The [companion guide](docs/companion-features.md) covers file handling, reminders, phone pairing, messaging, startup tasks and integration-specific limits.
 
-- Set `CEREBRAS_API_KEY` locally to try Cerebras before Groq. For Cartesia,
-  set `CARTESIA_API_KEY` and `CARTESIA_VOICE_ID` and use `--tts cartesia`.
-  Edge and installed Windows voices are fallbacks. `--tts edge` selects Edge directly.
-- Install optional packages in the project environment with `uv sync --extra companion`.
-  `--asr google` opts in to Google transcription. Local wake detection remains active.
-- With Ollama already running and `gemma3:4b` installed, select a camera,
-  screen or image in **Display** and use **Analyze current frame**. The
-  image goes to Ollama on your computer. The shared-screen checkbox opts in
-  to local analysis every five minutes while the screen is shared.
-- With OpenCV contrib installed, start **Show camera**, then use **Enroll my
-  face (local)** for three or more samples of your face. Opt in to **Greet on
-  camera presence** to check the profile during camera preview. Delete
-  `riruru-face-profile.npz` to clear the profile. This is a greeting feature.
-- To launch your installed Mate Engine companion alongside the 3D preview,
-  set `RIRURU_MATE_ENGINE_EXE` in `.env` and add `--mate-engine`. Riruru
-  closes the process she launches when she exits.
+## Configuration and optional services
 
-### Standard setup
+Edit `character_config.yaml` for the system prompt, model/fallback IDs, avatar paths, home city and default services. Companion tools provide saved personality, voice and device preferences, which can override configuration values.
 
-The easiest way in uses Fish Audio for her voice: no GPU and nothing extra to install. If you'd rather generate her voice on your own PC, do this first and then see [Local voice](#local-voice).
-
-**You need:** a Windows or Linux PC with a microphone, an [OpenAI API key](https://platform.openai.com/api-keys), and a [Fish Audio API key](https://fish.audio/?fpr=rayen10) (sign up, then create one under *API keys*).
-
-**1. Install uv.** It sets up Python for you.
+Install optional packages only when needed:
 
 ```powershell
-# Windows (PowerShell)
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+uv sync --extra companion --extra desktop
 ```
 
-```bash
-# Linux
-curl -LsSf https://astral.sh/uv/install.sh | sh
-sudo apt install libportaudio2    # lets Python use your microphone
-```
-
-Close and reopen your terminal afterwards so it can find `uv`.
-
-**2. Get the code.**
-
-```bash
-git clone https://github.com/rayenfeng/riko_project.git
-cd riko_project
-```
-
-No git? Click the green **Code** button at the top of this page → **Download ZIP**, unzip it, then open a terminal in that folder. On Windows 11: right-click inside the folder → **Open in Terminal**.
-
-**3. Install everything.**
-
-```bash
-uv sync
-```
-
-**4. Add your API keys.**
-
-```bash
-copy .env.example .env    # Linux: cp .env.example .env
-notepad .env              # Linux: nano .env
-```
-
-Paste your keys after the `=` signs and save. `.env` is git-ignored, so your keys stay out of any commit.
-
-**5. Start her.**
-
-```bash
-uv run main.py --tts fish
-```
-
-The first launch takes a minute while it downloads the speech recognition model.
-
-**6. Say hi.**
-
-1. Open **http://127.0.0.1:8080** and click once. Browsers only play sound after a click.
-2. Back in the terminal, press **Enter**, say something, press **Enter**.
-3. She answers on the page. **Ctrl+C** quits.
-
-> [!TIP]
-> Set `tts: fish` in `character_config.yaml` and a plain `uv run main.py` does the same thing.
-
-## 🎨 Make her yours
-
-Everything about her lives in `character_config.yaml`. Put her files (avatar, voice clip) in `character_files/`.
-
-```yaml
-system_prompt: |
-  You are a helpful assistant named Riruru.
-  You speak like a snarky anime girl.
-  Always refer to the user as "senpai".
-```
-
-| To change her... | Edit |
+| Service | Configuration |
 |---|---|
-| **Personality** | `system_prompt`. Describe her the way you'd brief an actor: who she is, how she talks, what she calls you. |
-| **Look** | `vrm_model`. Any `.vrm` file works. You can make your own for free in [VRoid Studio](https://vroid.com/en/studio). |
-| **Fish voice** | `fish.voice_id`. Open any voice on [fish.audio](https://fish.audio/?fpr=rayen10) and copy the ID from the page address: `fish.audio/m/<voice id>`. |
-| **GPT-SoVITS voice** | `ref_audio_path`: a 3–10 second clip with no long silences. `prompt_text`: exactly what the clip says. |
-| **Brain** | `model`. Any OpenAI model. Default: `gpt-4.1-mini`. |
-| **Ears** | `asr: local` (Faster-Whisper, free, on your PC) or `asr: groq` (needs a free [Groq key](https://console.groq.com/keys)). |
-| **Speech model size or GPU** | `WHISPER_MODEL` / `WHISPER_DEVICE` at the top of `riko/asr.py`. |
-| **A fresh start** | Delete `chat_history.json`. |
+| Default Groq chat | Groq key in `OPENAI_API_KEY`; `model` and `fallback_models` in YAML |
+| Groq transcription | `GROQ_API_KEY` |
+| Windows speech | Installed female Windows voice; `--tts windows` |
+| Edge speech | Companion extra; `--tts edge` |
+| Cerebras chat | `CEREBRAS_API_KEY` |
+| Cartesia speech | `CARTESIA_API_KEY`, `CARTESIA_VOICE_ID`; `--tts cartesia` |
+| Fish Audio speech | `FISH_API_KEY`, Fish settings in YAML; `--tts fish` |
+| GPT-SoVITS speech | Separately running local server, reference audio and YAML settings; `--tts sovits` |
+| Gemini text/search/Live | `GEMINI_API_KEY`; Live uses `--live` |
+| Local Ollama chat | Running Ollama, installed model, `llm_provider: ollama`, `ollama_model` |
+| Local vision and semantic memory | Ollama models described in the companion guide; explicit feature opt-in |
+| Stocks | `ALPHA_VANTAGE_API_KEY` |
+| Messaging | Configured contacts and service credentials; human confirmation for sending |
+| Mate Engine | Installed application, `RIRURU_MATE_ENGINE_EXE`, `--mate-engine` |
 
-You can also switch voice or ears for one run without touching the config:
+Provider model IDs and availability are configurable. Use IDs supported by your account. Voice cloning requires suitable reference audio and rights to use it; a custom anime voice is not bundled.
 
-```bash
-uv run main.py --tts sovits    # or fish
-uv run main.py --asr groq      # or local
+## Data and privacy
+
+Preferences and integration state are stored under the ignored `.riruru` directory. Chat history, SQLite memory, notes, audio clips and local face profiles also have Git ignore rules. Browser looks use local storage, while imported wearables use IndexedDB on the same browser origin.
+
+Local wake detection and Windows voice run on the PC. Cloud chat receives conversation text; cloud transcription receives recorded audio. Search/page-reading tools contact the requested services. Optional screen, camera, clipboard and remote-dashboard features require the operator to enable or share them. The phone pairing link grants access to supported companion commands, so keep it private.
+
+## Development and tests
+
+From the project root:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 
-<a id="local-voice"></a>
-## 🎤 Local voice with GPT-SoVITS
+For studio changes:
 
-Want her voice generated on your own machine, cloned from any clip you like? That's what GPT-SoVITS does. It runs best on an NVIDIA GPU and is installed separately.
+```powershell
+cd client\studio
+npm ci
+npm run build
+npm test
+npm run test:ui
+```
 
-1. Install [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS) by following its guide.
-2. In the GPT-SoVITS folder, start its API server and leave it running:
-   ```bash
-   python api_v2.py -a 127.0.0.1 -p 9880
-   ```
-3. Start Riruru with `uv run main.py --tts sovits`.
+The prebuilt `client/studio/dist` files are included for Python-only startup. Rebuild them when changing the studio source. Run `build_studio_assets.py` with the project Python to rebuild the fitting library from its existing source models.
 
-She starts with the sample voice in `character_files/main_sample.wav`. Swap in your own clip (see the table above) to change it.
+Optional real-browser integration check, from the project root with Edge installed:
 
-<a id="three-ways"></a>
-## 💎 Three ways to have Riko
+```powershell
+uv run --isolated --no-project --python 3.12 --with playwright python tools/verify_companion_browser.py
+```
 
-Same Riko, three ways to have her. Each one is made for a different kind of person, so pick the one that matches how you like to work.
+The latest checked revision passed **34 Python tests, 8 studio tests, responsive UI checks at 442×760 and 1280×820, all five preset exports/reimports, PNG capture, and actual Windows speech with mouth movement**. The browser test uses an isolated server and a simulated waiting microphone. External API routes, messaging and system-changing actions are mocked in unit tests; physical devices and account-specific integrations need their own checks.
 
-| | 🛠️ Open Source<br /><sub>this repo</sub> | 🧪 [Full Source](https://patreon.com/RayenAI)<br /><sub>on Patreon</sub> | 🖥️ [Desktop App](https://patreon.com/RayenAI)<br /><sub>on Patreon</sub> |
-|---|---|---|---|
-| **Made for** | Builders who want a clean base to make their own | Tinkerers who want every new feature and the code behind it | Anyone who wants her up and running, no code involved |
-| **What you get** | This repo: open source, under 500 lines | The full source of the newest build | A Windows app with an installer and a desktop icon |
-| Talks with a lip-synced VRM avatar | ✅ | ✅ | ✅ |
-| Hears you | Faster-Whisper on your PC, or Groq | Groq Whisper | Groq Whisper |
-| Her voice | GPT-SoVITS voice clone or Fish Audio | GPT-SoVITS voice clone or Fish Audio | Both, switched in Settings, with automatic fallback |
-| Conversation | Push-to-talk, easy to rewire | Hands-free: she can tell when you've finished | Hands-free, or type to her |
-| Face and body | Lip sync, ready for your own animation system | Expressions and animations she picks herself | Expressions and animations she picks herself |
-| Memory | Chat history in a file you control | Long-term memory across sessions | Long-term memory you can browse, edit and reset |
-| Doing things | Plug in your own tools | Tool calling with tools you write | Looks things up online when you ask |
-| Backgrounds and anime scenes | A clean stage for your own | Drop in any 3D room, with lighting presets and a light editor | A clean stage, all eyes on her |
-| Your own character | Edit one config file: avatar, voice, personality | Edit the config files: avatar, voice, personality, room | Guided in the app: drop in a VRM, pick a voice, write her personality |
-| VR and desktop window | Yours to add | Quest VR and a transparent floating window | Transparent floating window |
-| Setup | `uv` and a terminal, with a setup checker | `setup.bat`, with a setup checker | One installer; keys tested on screen as you paste them |
-| Runs on | Windows and Linux | Windows | Windows 10 / 11 |
-| License | [MIT](LICENSE): fork it, change it, ship what you build | Personal use, full source included | Personal use; your videos and streams are yours |
-| Updates | Stays at the 50K snapshot | New features as they land | Supported updates and bug fixes for version 1 |
+## Troubleshooting
 
-<p align="center"><a href="https://patreon.com/RayenAI"><b>Get the Full Source or the Desktop App on Patreon →</b></a></p>
-
-## 📋 Requirements
-
-| | With Fish Audio (easiest) | With GPT-SoVITS (local voice) |
-|---|---|---|
-| **System** | Windows 10/11 or Linux | Windows 10/11 or Linux |
-| **GPU** | Not needed | NVIDIA recommended |
-| **Python** | 3.11+, installed by uv | 3.11+, installed by uv |
-| **API keys** | OpenAI + Fish Audio | OpenAI |
-| **Also** | Microphone, speakers or headphones, a browser with WebGL, an internet connection | Same, plus a working GPT-SoVITS install |
-
-Tested on Windows 11 and Ubuntu 22.04 (WSL2) with an RTX 3060 12 GB. Faster-Whisper runs on the CPU, so any modern processor handles the ears.
-
-**Where the keys come from**
-
-| Key | When | Get it |
-|---|---|---|
-| `OPENAI_API_KEY` | Always | [platform.openai.com](https://platform.openai.com/api-keys) |
-| `FISH_API_KEY` | `tts: fish` | [fish.audio](https://fish.audio/?fpr=rayen10) |
-| `GROQ_API_KEY` | `asr: groq` | [console.groq.com](https://console.groq.com/keys) (free tier) |
-
-## 🩹 Troubleshooting
-
-| You see | Try this |
+| Symptom | Check |
 |---|---|
-| `[setup] OPENAI_API_KEY is missing` (or another key) | Add it to `.env`. Check the file is called exactly `.env`, not `.env.txt`. |
-| `GPT-SoVITS is not running` | Start its API server first (see [Local voice](#local-voice)), or run with `--tts fish`. |
-| `Port 8080 is busy` | Riruru is probably already running in another terminal. Close that one. |
-| `Avatar not found` | Check the `vrm_model` path in `character_config.yaml`. |
-| She replies in the terminal, but there's no sound | Click the avatar page once. Browsers block sound until you do. |
-| `no avatar page open, playing on speakers` | That's normal: with no page open she talks through your speakers. Open the page to see her. |
-| `(heard nothing, try again)` | Make sure your mic is the default recording device, and talk a little longer. |
+| Avatar voice is unavailable or falls back to speakers | Open the local studio, click Greet Riruru and wait for Audio ready. Keep the page open. |
+| Wrong or old appearance | Choose the intended preset. Saved looks restore per browser origin; refresh after updating the project. |
+| Slow response | Close memory-heavy apps, select Low graphics, use Lite mode, and inspect the terminal's transcription/reply/voice timings. |
+| Missing API key or model error | Check `.env`, the selected provider and model access. Studio-only mode does not require chat credentials. |
+| Windows female voice missing | Install a compatible female Windows desktop speech voice or configure another provider. |
+| Incorrectly transcribed commands | Check the microphone, reduce background noise and choose `--language en`, `hi` or `auto`. |
+| Port 8080 is busy | Close the previous Riruru instance or the other service using that port. |
+| Wearable import rejected | Export a wardrobe-only self-contained GLB bound to Riruru's exact skeleton/rest pose. Follow the studio preparation guide. |
+| YouTube/browser action fails | Check the selected browser, controlled window, website layout and any pending sign-in or consent screen. |
 
-## 🔧 Under the hood
+## Known limits
 
-```
-main.py                the loop: record → transcribe → reply → speak → play
-riko/
-  config.py            loads character_config.yaml and .env
-  asr.py               push-to-talk recording + speech to text
-  llm.py               OpenAI reply + chat_history.json
-  tts.py               GPT-SoVITS or Fish Audio → client/audio/riko.wav
-  viewer.py            serves the avatar page and hands it each voice clip
-client/
-  index.html           three.js + three-vrm: the avatar, lip sync, rotate and zoom
-character_files/       her avatar (sample_avatar.vrm) and sample voice (main_sample.wav)
-character_config.yaml  her personality, avatar and voice
-```
+This is a working customizable 3D companion, with further art and systems still needed to meet the complete premium brief. Current garments and hairstyles reuse fitted source geometry; extreme poses and some combinations can clip. Hair/scalp joins and clothing detail need further art refinement. Not all fourteen requested hairstyles or seven requested wardrobe collections are present.
 
-Every part also runs on its own, which helps when something isn't working:
+Mouth movement uses approximate audio/transcript articulation. Walk and sit are procedural poses. Full cloth simulation, motion-captured gestures, true skin subsurface scattering, SSAO/bloom, compressed lazy-loaded wardrobe bundles and full-avatar/animation-file import are not implemented. Physical WebXR, phone, microphone and device-specific behavior have separate hardware requirements.
 
-```bash
-uv run python -m riko.llm      # one reply from OpenAI
-uv run python -m riko.tts      # one voice line (add --fish for Fish Audio)
-uv run python -m riko.asr      # record, then print what she heard
-```
+See [the detailed coverage and asset-preparation checklist](docs/premium-avatar.md) before treating the character as a finished production asset.
 
-**Ideas if you want to build on it**
+## Source map
 
-- **Hands-free listening.** Replace `record()` in `riko/asr.py` with something that notices when you stop talking.
-- **Emotions.** `client/index.html` already opens her mouth with `vrm.expressionManager.setValue('aa', ...)`. Expressions like `happy` and `angry` work the same way.
+| Path | Responsibility |
+|---|---|
+| `main.py` | Startup, listening modes and conversation loop |
+| `riko/` | Speech, chat, memory, commands, integrations and local viewer API |
+| `client/avatar.js` and `client/companion.js` | Avatar runtime and companion controls |
+| `client/studio/src/` | React/TypeScript studio interface and state |
+| `client/studio/engine.js` and `export-model.js` | Mesh/material edits, wearable integration and model export |
+| `build_studio_assets.py` and `studio_face.py` | Fitting-library and facial morph generation |
+| `tests/` and `client/studio/tests/` | Python and studio regressions |
+| `tools/` | Blender preparation example and real-browser verification |
+| `docs/` | Companion guide, premium scope and screenshots |
 
-## 🙏 Credits
+## Credits and license
 
-- Voice by [GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS) and [Fish Audio](https://fish.audio/?fpr=rayen10)
-- Speech recognition by [Faster-Whisper](https://github.com/SYSTRAN/faster-whisper) and [Groq](https://groq.com)
-- Language model by [OpenAI](https://platform.openai.com)
-- Avatar rendering by [three.js](https://threejs.org) and [three-vrm](https://github.com/pixiv/three-vrm)
-- Sample avatar by [pixiv Inc.](https://github.com/pixiv/three-vrm) (VRM1_Constraint_Twist_Sample)
+Based on [Project Riko by Rayen Feng](https://github.com/rayenfeng/riko_project), extended in [abhinavhq/Riruru](https://github.com/abhinavhq/Riruru). The original MIT copyright notice is retained in [LICENSE](LICENSE).
 
-## 📄 License
-
-[MIT](LICENSE). Feel free to clone, modify, and build your own waifu voice companion.
+The studio uses Three.js, three-vrm, React, React Three Fiber, Zustand and Tailwind. Dependency license notices remain in the shipped bundles. Avatar models, textures, reference audio and imported assets may carry separate permissions; preserve their credits and respect their export/use restrictions.
