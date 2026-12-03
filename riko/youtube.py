@@ -94,8 +94,9 @@ def _default_browser():
 
 
 class YouTubeWindow:
-    def __init__(self, browser, path, url):
+    def __init__(self, browser, path, url, allowed_hosts=None):
         self.browser = browser
+        self.allowed_hosts = set(allowed_hosts or _YOUTUBE_HOSTS)
         self.target = None
         directory = ROOT / ".riruru-browser"
         directory.mkdir(exist_ok=True)
@@ -131,7 +132,8 @@ class YouTubeWindow:
         with requests.Session() as http:
             http.trust_env = False
             tabs = http.get(f"http://127.0.0.1:{port}/json/list", timeout=3).json()
-        candidates = [tab for tab in tabs if tab.get("type") == "page" and _is_youtube(tab.get("url", ""))]
+        candidates = [tab for tab in tabs if tab.get("type") == "page"
+                      and urlsplit(tab.get("url", "")).hostname in self.allowed_hosts]
         if not candidates:
             raise RuntimeError("Open a YouTube tab in the Riruru browser window first.")
         tab = next((tab for tab in candidates if tab["id"] == self.target), candidates[0])
@@ -159,14 +161,14 @@ class YouTubeWindow:
         return response["result"]
 
     def navigate(self, url):
-        if not _is_youtube(url):
-            raise ValueError("This window is controlled only on YouTube.")
+        if urlsplit(url).hostname not in self.allowed_hosts:
+            raise ValueError("That website is outside this controlled window.")
         result = self._call("Page.navigate", {"url": url})
         if result.get("errorText"):
             raise RuntimeError(result["errorText"])
 
     def evaluate(self, script, value=None):
-        url_guard = "['youtube.com','www.youtube.com','m.youtube.com'].includes(location.hostname)"
+        url_guard = json.dumps(sorted(self.allowed_hosts)) + ".includes(location.hostname)"
         expression = f"(() => {url_guard} ? ({script})({json.dumps(value)}) : null)()"
         result = self._call("Runtime.evaluate", {"expression": expression, "returnByValue": True,
                                                 "awaitPromise": True, "userGesture": True})

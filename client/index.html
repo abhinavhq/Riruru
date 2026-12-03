@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Riruru</title>
+  <title>Riruru · Character Studio</title>
+  <link rel="stylesheet" href="./studio/dist/studio.css">
   <link rel="icon" href="data:,">
   <style>
     html, body { margin: 0; height: 100%; overflow: hidden; background: radial-gradient(ellipse at 50% 39%, #574052, #29232e 57%, #14131a); }
@@ -20,18 +21,37 @@
     #media-stage video, #media-stage iframe { width: 100%; height: 100%; object-fit: contain; border: 0; }
     #voice-level { max-width: 5rem; align-self: center; accent-color: #df9bcb; }
     #hud-notice { max-width: min(26rem, 90vw); max-height: 30vh; overflow: auto; white-space: pre-wrap; }
+    #viewport { position: fixed; inset: 0; }
+    .studio-active #viewport {
+      inset: var(--studio-top-height) var(--studio-inspector-width) calc(var(--studio-sheet-height) + var(--studio-bottom-height)) 0;
+      background: radial-gradient(ellipse at 47% 36%, color-mix(in srgb, var(--stage-color) 70%, #98818c),
+        var(--stage-color) 68%, color-mix(in srgb, var(--stage-color) 72%, black));
+    }
+    .studio-active body { background: var(--stage-color, #24222b) !important; }
+    #avatar-canvas {display:block;width:100%;height:100%;touch-action:none}
+    #loading { position:fixed; z-index:9; top:43%; left:50%; transform:translate(-50%,-50%); max-width:min(82vw,32em);
+      border:1px solid #594651; border-radius:8px; background:#201b23; padding:15px 20px; color:#f2dfe6;
+      font:14px/1.5 system-ui; text-align:center; }
+    #loading button {cursor:pointer; margin:8px auto 0; display:block;}
+    .studio-active #media-stage {z-index:4;inset:var(--studio-top-height) var(--studio-inspector-width) calc(var(--studio-sheet-height) + var(--studio-bottom-height)) 0;}
   </style>
   <script type="importmap">
     {
       "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.179.1/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.179.1/examples/jsm/",
-        "@pixiv/three-vrm": "https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.4.1/lib/three-vrm.module.min.js"
+        "three": "./studio/dist/three.module.js",
+        "three/addons/loaders/GLTFLoader.js": "./studio/dist/loaders.js",
+        "three/addons/controls/OrbitControls.js": "./studio/dist/controls.js",
+        "@pixiv/three-vrm": "./studio/dist/vrm.js"
       }
     }
   </script>
 </head>
 <body>
+  <main id="viewport" aria-label="Interactive 3D character">
+    <canvas id="avatar-canvas" aria-label="Riruru, interactive 3D avatar"></canvas>
+  </main>
+  <div id="studio-root"></div>
+  <div id="loading" role="status">Loading Riruru’s 3D model…</div>
   <header id="hud">
     <output id="assistant-status">Starting</output>
     <meter id="voice-level" min="0" max="1" value="0" aria-label="Riruru voice level"></meter>
@@ -57,203 +77,15 @@
   <audio id="voice"></audio>
 
   <script type="module">
-    import * as THREE from 'three';
-    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-    import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
-    import { setupHud } from './hud.js';
-
-    const params = new URLSearchParams(location.search);
-    const lite = params.get('lite') === '1';
-    const renderer = new THREE.WebGLRenderer({ antialias: !lite, alpha: true });
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.0;
-    function resizeRenderer() {
-      renderer.setPixelRatio(lite ? Math.min(1, 850 / Math.max(innerWidth, innerHeight)) :
-        Math.min(devicePixelRatio, 1.5));
-      renderer.setSize(innerWidth, innerHeight);
-    }
-    resizeRenderer();
-    document.body.appendChild(renderer.domElement);
-    const hud = setupHud(renderer.domElement);
-
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 20);
-    const light = new THREE.DirectionalLight(0xffefeb, 2.0);
-    light.position.set(1, 1, 1);
-    scene.add(light);
-
-    addEventListener('resize', () => {
-      camera.aspect = innerWidth / innerHeight;
-      camera.updateProjectionMatrix();
-      resizeRenderer();
-    });
-
-    // ── Load her ──
-    const loader = new GLTFLoader();
-    loader.register((parser) => new VRMLoaderPlugin(parser));
-    const preview = params.get('preview');
-    const models = new Map([
-      ['original-wine', 'models/riruru-original-wine.vrm?v=ink-jacket'],
-      ['riruru', 'models/riruru-nocturne.vrm?v=2.1'],
-      ['riko', 'models/riruru-nocturne.vrm?v=2.1']
-    ]);
-    const vrm = (await loader.loadAsync(models.get(preview) ?? 'avatar.vrm')).userData.vrm;
-    VRMUtils.rotateVRM0(vrm);  // older VRM 0.x models face away without this
-    scene.add(vrm.scene);
-
-    const isNocturne = vrm.meta.name === 'Riruru - Nocturne';
-    const arm = (vrm.meta.metaVersion === '0' ? -1 : 1) * (isNocturne ? 0.78 : 1.3);
-    vrm.humanoid.getNormalizedBoneNode('leftUpperArm').rotation.z = -arm;
-    vrm.humanoid.getNormalizedBoneNode('rightUpperArm').rotation.z = arm;
-
-    const headY = vrm.humanoid.getNormalizedBoneNode('head').getWorldPosition(new THREE.Vector3()).y;
-    const center = new THREE.Vector3(0, headY * 0.58, 0);
-    const distance = headY * Math.max(2.64, 1.36 / camera.aspect);
-    camera.position.set(0, center.y + headY * 0.045, distance);
-    scene.add(new THREE.HemisphereLight(0xffe9f0, 0x635568, 0.85));
-    for (const [color, x] of [[0xc45af1, -1], [0xff455d, 1]]) {
-      const rim = new THREE.DirectionalLight(color, 0.78);
-      rim.position.set(x, 0.8, -0.8);
-      scene.add(rim);
-    }
-    const controls = new OrbitControls(camera, renderer.domElement);
-    controls.target.copy(center);
-    controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
-    controls.minDistance = 0.5;
-    controls.maxDistance = Math.max(6, distance * 1.5);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.08;  // lower = longer glide
-
-    // ── Lip sync: her mouth opens with the loudness of her voice ──
-    const voice = document.getElementById('voice');
-    const audioCtx = new AudioContext();
-    const analyser = audioCtx.createAnalyser();
-    audioCtx.createMediaElementSource(voice).connect(analyser);
-    analyser.connect(audioCtx.destination);
-    const samples = new Float32Array(analyser.fftSize);
-    const spectrum = new Uint8Array(analyser.frequencyBinCount);
-
-    function loudness() {
-      analyser.getFloatTimeDomainData(samples);
-      let sum = 0;
-      for (const s of samples) sum += s * s;
-      return Math.sqrt(sum / samples.length);
-    }
-
-    // ── Ask Python for her next line, tell it when she is done ──
-    function reportVoice(id, state) {
-      const query = new URLSearchParams({ id, state });
-      return fetch('/done?' + query, { method: 'POST' }).catch(() => {});
-    }
-
-    async function checkForVoice() {
-      try {
-        const { audio, id } = await (await fetch('/next', { cache: 'no-store' })).json();
-        if (audio) {
-          voice.onended = () => reportVoice(id, 'finished');
-          voice.onerror = () => reportVoice(id, 'failed');
-          voice.src = audio;
-          try {
-            await voice.play();
-            await reportVoice(id, 'playing');
-          } catch {
-            await reportVoice(id, 'failed');
-          }
-        }
-      } catch {
-        if (polling) start.textContent = 'Connecting audio…';
-        return;
-      }
-      start.textContent = 'Audio ready · Greet Riruru';
-    }
-
-    // Browsers only allow sound after a click, so wait for one.
-    const start = document.getElementById('start');
-    const bone = name => vrm.humanoid.getNormalizedBoneNode(name);
-    const head = bone('head');
-    const chest = bone('chest') ?? bone('spine');
-    const eyes = [bone('leftEye'), bone('rightEye')].filter(Boolean);
-    const mood = { tilt: 0, pitch: 0, gazeX: 0, gazeY: 0, posture: 0 };
-    const expression = { happy: 0, sad: 0, angry: 0, relaxed: 0, surprised: 0 };
-    let glance = 0;
-    let nextGlance = 2;
-    let greetingTime = -10;
-    let elapsed = 0;
-    let nextBlink = 2;
-    start.disabled = false;
-    start.textContent = 'Greet Riruru';
-    let polling = false;
-    start.onclick = async () => {
-      greetingTime = elapsed;
-      try {
-        await audioCtx.resume();
-      } catch {
-        start.textContent = 'Retry audio';
-        return;
-      }
-      if (!polling) {
-        polling = true;
-        async function poll() {
-          await checkForVoice();
-          setTimeout(poll, 250);
-        }
-        poll();
-      }
-    };
-
-    // ── Every frame ──
-    const clock = new THREE.Clock();
-    let mouth = 0;
-    let loudest = 0.05;  // loudest recent level, so quiet and loud voices both move the mouth fully
-    let lastFrame = -Infinity;
-    renderer.setAnimationLoop((now) => {
-      if (lite && now - lastFrame < 30) return;
-      lastFrame = now;
-      const dt = Math.min(clock.getDelta(), 0.1);
-      elapsed += dt;
-      const age = elapsed - greetingTime;
-      const greeting = THREE.MathUtils.smoothstep(age, 0, 0.5) *
-        (1 - THREE.MathUtils.smoothstep(age, 1.4, 2.3));
-      for (const part of Object.keys(mood)) {
-        mood[part] = THREE.MathUtils.damp(mood[part], hud.emotion[part] ?? 0, 4, dt);
-      }
-      for (const name of Object.keys(expression)) {
-        const target = hud.emotion.face?.[name] ?? 0;
-        expression[name] = THREE.MathUtils.damp(expression[name], target, 5, dt);
-        vrm.expressionManager.setValue(name, name === 'happy' ? Math.max(greeting * 0.65, expression[name]) : expression[name]);
-      }
-      if (elapsed >= nextGlance) {
-        glance = (Math.random() - 0.5) * 0.13;
-        nextGlance = elapsed + 1.5 + Math.random() * 3;
-      }
-      for (const eye of eyes) {
-        eye.rotation.x = THREE.MathUtils.damp(eye.rotation.x, mood.gazeY, 12, dt);
-        eye.rotation.y = THREE.MathUtils.damp(eye.rotation.y, mood.gazeX + glance, 12, dt);
-      }
-      if (chest) chest.rotation.x = mood.posture + 0.017 * Math.sin(elapsed * 1.8);
-      head.rotation.z = mood.tilt + 0.035 * Math.sin(elapsed * 0.8) + 0.16 * greeting;
-      head.rotation.y = 0.055 * Math.sin(elapsed * 0.59);
-      head.rotation.x = mood.pitch + (voice.paused ? 0 : 0.035 * Math.sin(elapsed * 5));
-      const blinkAge = elapsed - nextBlink;
-      const blink = Math.max(0, 1 - Math.abs(blinkAge - 0.09) / 0.09);
-      if (blinkAge > 0.18) nextBlink = elapsed + 2.6 + Math.random() * 2.2;
-      vrm.expressionManager.setValue('blink', Math.max(blink, expression.relaxed * 0.18));
-      const level = loudness();
-      hud.voiceLevel.value = Math.min(1, level * 6);
-      loudest = Math.max(0.05, loudest * 0.995, level);
-      mouth += (level / loudest - mouth) * 0.5;  // smoothed so it does not flicker
-      analyser.getByteFrequencyData(spectrum);
-      const energy = (hz) => spectrum[Math.round(hz * analyser.fftSize / audioCtx.sampleRate)] / 255;
-      const rounded = THREE.MathUtils.clamp(0.5 + energy(450) - energy(1800), 0, 1);
-      vrm.expressionManager.setValue('aa', mouth * (0.74 - rounded * 0.45));
-      vrm.expressionManager.setValue('oh', mouth * rounded * 0.48);
-      vrm.expressionManager.setValue('ee', mouth * (1 - rounded) * 0.35);
-      if (hud.state === 'Thinking') head.rotation.y += 0.11;
-      if (hud.state.startsWith('Listening')) head.rotation.x -= 0.05;
-      vrm.update(dt);
-      controls.update();  // runs the glide
-      if (!hud.mediaVisible) renderer.render(scene, camera);
+    import('./avatar.js').then(m => m.startAvatar()).catch(error => {
+      console.error(error);
+      const status = document.querySelector('#loading');
+      status.hidden = false;
+      status.textContent = 'Riruru could not open the 3D viewer. ' + error.message;
+      const retry = document.createElement('button');
+      retry.textContent = 'Retry';
+      retry.onclick = () => location.reload();
+      status.append(retry);
     });
   </script>
 </body>

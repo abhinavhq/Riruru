@@ -35,7 +35,7 @@
 
 Riruru is a voice companion you set up yourself. Press Enter and talk. She hears you, comes up with a reply (usually a snarky one), and says it out loud while her lips move along on screen.
 
-This repo is the open-source core of Project Riko: the whole loop from your voice to hers, written to be read. It's under 500 lines in total, and every part sits in its own small file, so when you want to change how she thinks, sounds or looks, you know exactly where to go.
+This project extends the open-source Riko voice loop with Riruru's rigged 3D studio, companion controls and desktop tools. Speech recognition, chat, voice synthesis, memory, actions and rendering live in separate modules.
 
 Her personality, her avatar and her voice all live in one config file. Making her yours takes a few minutes.
 
@@ -72,6 +72,23 @@ Each step is one file, and `main.py` runs them in a loop:
 | 💃 Face | `riko/viewer.py` + `client/index.html` | Plays the clip on the avatar page and moves her mouth with it |
 
 ## 🚀 Quick start
+
+### Integrated Riruru
+
+Run `.\.venv\Scripts\python.exe main.py` from the project folder. Lightweight mode is the configured default for this Windows laptop, and the Riruru viewer opens automatically. Crimson Noir is the fresh-browser default; previously saved looks continue restoring. Click **Greet Riruru** once to enable browser voice playback, then say **Hey Riruru**. Open **companion tools** for typed chat, memory, settings, audio devices and additional integrations.
+
+The [integrated companion guide](docs/companion-features.md) covers the combined feature set from the supplied Riko, Mark LV and JOI briefs, configuration, commands, verification and remaining integration requirements. Existing `--lite` commands remain valid. Use `--full` for the configured full rendering/speech setup.
+
+### Riruru character studio
+
+Run `main.py --studio` to customize Riruru in your browser without starting voice services.
+Open [the studio](http://127.0.0.1:8080/?preview=studio&lite=1) to switch between five character presets,
+edit hair, sculpt the face, change outfits and accessories, try expressions and animations,
+save presets, import fitted GLB wearables and export VRM 1.0 or GLB.
+The studio also opens with the normal `main.py --lite` companion.
+See [the studio guide](client/studio/README.md) for setup, customization, asset requirements,
+the companion API and visual/physics limitations.
+The [premium brief coverage](docs/premium-avatar.md) lists implemented upgrades and exact missing production assets.
 
 ### Windows without a dedicated GPU
 

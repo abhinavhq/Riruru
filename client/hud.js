@@ -17,6 +17,9 @@ export function setupHud(canvas) {
   let recognized = false;
   let cameraActive = false;
   let analyzing = false;
+  function mediaSound(audible) {
+    fetch('/api/media-audio', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({audible})}).catch(()=>{});
+  }
 
   function clear() {
     stream?.getTracks().forEach(track => track.stop());
@@ -27,6 +30,7 @@ export function setupHud(canvas) {
     panel.hidden = true;
     canvas.style.visibility = '';
     hud.mediaVisible = false;
+    mediaSound(false);
     inspect.disabled = true;
     clearInterval(screenTimer);
     watchScreen.checked = false;
@@ -44,6 +48,25 @@ export function setupHud(canvas) {
     canvas.style.visibility = 'hidden';
     hud.mediaVisible = true;
     inspect.disabled = !['VIDEO', 'IMG'].includes(element.tagName);
+    if (element.tagName === 'VIDEO') {
+      element.addEventListener('volumechange', () => mediaSound(!element.muted && element.volume > 0 && !element.paused));
+      element.addEventListener('pause', () => mediaSound(false));
+      element.addEventListener('play', () => mediaSound(!element.muted && element.volume > 0));
+      element.addEventListener('ended', () => mediaSound(false));
+    }
+    if (element.tagName === 'IFRAME') {
+      const sound = document.createElement('button');
+      sound.textContent = 'Enable video sound';
+      sound.style.cssText = 'position:absolute;right:12px;top:12px;padding:8px;background:#241d29;color:white;border:1px solid #84667f;border-radius:6px;cursor:pointer';
+      let audible = false;
+      sound.onclick = () => {
+        audible = !audible;
+        element.contentWindow.postMessage(JSON.stringify({event:'command',func:audible?'unMute':'mute',args:[]}), 'https://www.youtube-nocookie.com');
+        mediaSound(audible);
+        sound.textContent = audible ? 'Mute video · resume mic' : 'Enable video sound';
+      };
+      panel.append(sound);
+    }
   }
 
   function video() {
@@ -64,7 +87,7 @@ export function setupHud(canvas) {
       frame.title = display.title || 'YouTube video';
       frame.allow = 'autoplay; fullscreen; encrypted-media';
       frame.referrerPolicy = 'strict-origin-when-cross-origin';
-      frame.src = 'https://www.youtube-nocookie.com/embed/' + display.source + '?autoplay=1&mute=1';
+      frame.src = 'https://www.youtube-nocookie.com/embed/' + display.source + '?autoplay=1&mute=1&enablejsapi=1';
       show(frame);
     } else if (display.mode === 'video' && /^https?:\/\//i.test(display.source)) {
       const node = video();
@@ -125,11 +148,15 @@ export function setupHud(canvas) {
   document.getElementById('show-camera').addEventListener('click', () =>
     previewCapture(() => navigator.mediaDevices.getUserMedia({ video: true, audio: false })));
 
-  async function analyzeFrame(task, background = false) {
+  async function analyzeFrame(task, background = false, speak = false) {
     const frame = panel.querySelector('video, img');
     const width = frame?.videoWidth || frame?.naturalWidth;
     const height = frame?.videoHeight || frame?.naturalHeight;
-    if (!width || !height || analyzing) return;
+    if (!width || !height || analyzing) {
+      if (speak) fetch('/api/announce', {method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({text:analyzing?'An image analysis is already running.':'Choose a screen, camera or image in the companion Display menu first.'})});
+      return;
+    }
     if (['enroll', 'recognize'].includes(task) && !cameraActive) {
       notice.hidden = false;
       notice.textContent = 'Start the camera preview first.';
@@ -149,9 +176,11 @@ export function setupHud(canvas) {
       surface.getContext('2d').drawImage(frame, 0, 0, surface.width, surface.height);
       const image = surface.toDataURL('image/jpeg', 0.8).split(',')[1];
       const response = await fetch('/vision', {
-        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({image, task})
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({image, task, speak})
       });
       const result = await response.json();
+      if (speak && result.error) fetch('/api/announce', {method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({text:result.error})});
       if (!panel.contains(frame)) return;
       if (!background || result.error || (result.answer?.startsWith('Welcome back') && !recognized)) {
         notice.hidden = false;
@@ -166,6 +195,7 @@ export function setupHud(canvas) {
     }
   }
   inspect.addEventListener('click', () => analyzeFrame(document.getElementById('vision-task').value));
+  hud.analyze = task => analyzeFrame(task, false, true);
   watchScreen.addEventListener('change', () => {
     clearInterval(screenTimer);
     if (watchScreen.checked) screenTimer = setInterval(() => analyzeFrame('watch'), 300_000);
@@ -192,8 +222,10 @@ export function setupHud(canvas) {
       const response = await fetch('/hud', { cache: 'no-store' });
       if (response.ok) {
         const payload = await response.json();
+        dispatchEvent(new CustomEvent('riruru:hud', { detail: payload }));
         hud.state = payload.status;
         hud.emotion = payload.emotion ?? {};
+        hud.micLevel = payload.companion?.micLevel ?? 0;
         status.textContent = hud.emotion.name && hud.emotion.name !== 'neutral'
           ? hud.state + ' · ' + hud.emotion.name
           : hud.state;

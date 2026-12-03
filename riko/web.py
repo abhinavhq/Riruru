@@ -309,6 +309,14 @@ def reply(user_text, summarize):
     """Return a spoken web response, or None to continue normal chat."""
     global _preferred_browser, last_search_query
     request = re.sub(r'^now[ ,]+', '', user_text.strip(), flags=re.I).rstrip(' .!?')
+    compound = re.fullmatch(
+        r"(?:open|launch) (chrome|brave|edge|firefox|opera|vivaldi)(?: browser)? and "
+        r"(search(?: for)?|open) (.+)", request, re.I)
+    if compound:
+        return reply(f"{compound[2]} {compound[3]} in {compound[1]}", summarize)
+    mode = re.fullmatch(r"(?:research|compare|price search|news search) (.+)", request, re.I)
+    if mode:
+        return reply("search for " + request, summarize)
     if not re.match(r'^(?:please )?use\s', request, re.I) and not _COMMAND.match(request) and not any(
         request.casefold().startswith(site + separator)
         for site in _SITES for separator in (' in ', ' on ', ', ', ' and ', ' one ')
@@ -386,6 +394,8 @@ def reply(user_text, summarize):
             print(f"Search results: {results_url}")
             return "I couldn't retrieve the results, senpai. I printed a search link for you."
         print('\nWeb results')
+        from riko import runtime
+        runtime.message("source", "\n".join(f"{i}. {title}\n{url}" for i, (title, url, _) in enumerate(results, 1)))
         for i, (title, url, _) in enumerate(results, 1):
             print(f'{i}. {title}\n   {url}')
         if any(snippet for _, _, snippet in results):

@@ -10,3 +10,4 @@ riruru-face-profile.*
 client/audio/
 .venv/
 __pycache__/
+.riruru/

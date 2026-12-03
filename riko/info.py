@@ -99,7 +99,8 @@ def _stock(name):
 def reply(text, cfg):
     command = re.sub(r"^(?:please |(?:can|could|would) you )", "", text.strip(), flags=re.I).rstrip("?! .")
     lower = command.casefold()
-    weather = re.fullmatch(r"(?:what(?:'s| is) the )?weather(?: (?:in|for) (.+))?", command, re.I)
+    weather = re.fullmatch(r"(?:(?:what|how)(?:['’]s| is) (?:the )?|tell me (?:the )?)?"
+                           r"(?:weather|temperature)(?: (?:in|for) (.+))?", command, re.I)
     stock = re.fullmatch(r"(?:stock (?:price )?(?:for )?(.+)|(.+) stock(?: price)?)", command, re.I)
     coin = re.fullmatch(r"(?:price of )?([a-z]+)(?: price)?", lower)
     try:

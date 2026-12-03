@@ -9,13 +9,14 @@ time. Delete that file to start fresh.
 """
 import json
 import os
+import requests
 from functools import lru_cache
 from time import monotonic
 
 from openai import APIConnectionError, APIStatusError, OpenAI
 
 from riko.config import ROOT, need_key
-from riko import actions, desktop, emotions, info, memory, web, youtube
+from riko import actions, browser, companion, desktop, emotions, files, info, memory, messaging, plugins, system_settings, tasks, web, youtube
 
 # Groq's OpenAI-compatible endpoint.
 # If you ever switch back to real OpenAI: use "https://api.openai.com/v1"
@@ -34,27 +35,54 @@ def _cerebras():
                   timeout=10, max_retries=0)
 
 
+@lru_cache(maxsize=1)
+def _openai():
+    return OpenAI(timeout=10, max_retries=0)
+
+
 _cooldown = {}
+_latency = {}
 
 
 def _complete(cfg, messages):
-    models = [("groq", name) for name in dict.fromkeys([cfg["model"], *cfg.get("fallback_models", [])])]
+    if cfg.get("llm_provider") == "ollama":
+        model = cfg.get("ollama_model")
+        if not model:
+            raise ValueError("Set ollama_model to an installed text model.")
+        with requests.Session() as session:
+            session.trust_env = False
+            response = session.post("http://127.0.0.1:11434/api/chat",
+                json={"model":model, "messages":messages, "stream":False,
+                      "options":{"num_ctx":4096, "num_predict":512}},
+                timeout=(3, 60))
+            response.raise_for_status()
+            return response.json()["message"]["content"].strip()
+    if cfg.get("llm_provider") == "gemini" or (
+        os.getenv("GEMINI_API_KEY") and not (os.getenv("OPENAI_API_KEY") or os.getenv("CEREBRAS_API_KEY"))
+    ):
+        return _gemini_complete(cfg, messages)
+    provider = "openai" if cfg.get("llm_provider") == "openai" else "groq"
+    models = [(provider, name) for name in dict.fromkeys([cfg["model"], *cfg.get("fallback_models", [])])]
     if os.getenv("CEREBRAS_API_KEY"):
         models.insert(0, ("cerebras", cfg.get("cerebras_model", "gpt-oss-120b")))
         if not os.getenv("OPENAI_API_KEY"):
             models = models[:1]
     failure = None
+    models.sort(key=lambda key: _latency.get(key, float("inf")))
     for provider, model in models:
         key = (provider, model)
-        if _cooldown.get(key, 0) > monotonic() and len(models) > 1:
+        if _cooldown.get(key, 0) > monotonic():
             continue
         options = {}
-        if model.startswith("openai/gpt-oss-"):
+        if provider == "groq" and model.startswith("openai/gpt-oss-"):
             options["extra_body"] = {"reasoning_effort": "low", "reasoning_format": "hidden"}
         try:
-            client = _cerebras() if provider == "cerebras" else _client()
+            client = _cerebras() if provider == "cerebras" else _openai() if provider == "openai" else _client()
+            started = monotonic()
             response = client.chat.completions.create(model=model, messages=messages, **options)
             if response.choices and response.choices[0].message.content:
+                duration = monotonic() - started
+                _latency[key] = .7 * _latency.get(key, duration) + .3 * duration
                 return response.choices[0].message.content.strip()
             failure = RuntimeError(f"{model} returned an empty reply.")
             _cooldown[key] = monotonic() + 30
@@ -63,10 +91,43 @@ def _complete(cfg, messages):
             if code not in {None, 401, 403, 404, 408, 429} and not (code and code >= 500):
                 raise
             failure = exc
-            seconds = 300 if code == 429 else 1800 if code in {401, 403, 404} else 60
+            seconds = 300 if code == 429 else 21600 if code == 404 else 1800 if code in {401, 403} or (code and code >= 500) else 60
             _cooldown[key] = monotonic() + seconds
             print(f"[llm] {model} unavailable, checking fallback models.")
     raise RuntimeError("The configured chat models are temporarily unavailable. Try again shortly.") from failure
+
+
+def _gemini_complete(cfg, messages):
+    from google import genai
+    from google.genai import errors, types
+
+    client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"), http_options={"timeout": 10000})
+    models = cfg.get("gemini_text_models", ["gemini-2.5-flash"])
+    if not isinstance(models, list) or not models or any(not isinstance(m, str) for m in models):
+        raise ValueError("Configure a nonempty gemini_text_models list.")
+    instruction = "\n".join(m["content"] for m in messages if m["role"] == "system")
+    content = [types.Content(role="model" if m["role"] == "assistant" else "user",
+                             parts=[types.Part(text=m["content"])])
+               for m in messages if m["role"] != "system"]
+    try:
+        for model in dict.fromkeys(models):
+            key = ("gemini", model)
+            if _cooldown.get(key, 0) > monotonic():
+                continue
+            try:
+                response = client.models.generate_content(model=model, contents=content,
+                    config=types.GenerateContentConfig(system_instruction=instruction))
+                if response.text:
+                    return response.text.strip()
+                _cooldown[key] = monotonic() + 30
+            except errors.APIError as exc:
+                code = exc.code
+                if code in {401, 403}:
+                    raise RuntimeError("Gemini rejected the key or its access permissions.") from exc
+                _cooldown[key] = monotonic() + (300 if code == 429 else 21600 if code == 404 else 1800)
+        raise RuntimeError("Configured Gemini text models are unavailable. Check model access and quotas.")
+    finally:
+        client.close()
 
 # Groq retired these Llama model IDs on 2026-08-16.
 # Keep this list so we fail fast with a helpful message instead of a raw 404.
@@ -82,8 +143,15 @@ def check(cfg):
     """Fail fast if the key is missing or the model is a known-retired Groq ID."""
     # This project stores the LLM key under OPENAI_API_KEY in .env / config.yaml.
     # With a gsk_... key it's a Groq key — the SDK just passes it through.
+    if cfg.get("llm_provider") == "ollama":
+        if not cfg.get("ollama_model"):
+            raise SystemExit("Set ollama_model to your installed Ollama text model.")
+        print("[setup] Local Ollama chat enabled.")
+        return
     if os.getenv("CEREBRAS_API_KEY"):
         print("[setup] Cerebras chat enabled.")
+    elif os.getenv("GEMINI_API_KEY") and (cfg.get("llm_provider") == "gemini" or not os.getenv("OPENAI_API_KEY")):
+        print("[setup] Gemini chat enabled.")
     else:
         need_key("OPENAI_API_KEY", f"the LLM, model {cfg['model']}")
 
@@ -100,9 +168,29 @@ def reply(user_text: str, cfg) -> str:
 
 
 def respond(user_text, cfg):
+    answer, emotion = _respond(user_text, cfg)
+    if not user_text.casefold().startswith("read notification "):
+        memory.record_turn(user_text, answer)
+    return answer, emotion
+
+
+def _respond(user_text, cfg):
     preview = emotions.command(user_text)
     if preview:
         return preview
+    for handler in (
+        lambda: browser.reply(user_text),
+        lambda: messaging.reply(user_text),
+        lambda: system_settings.reply(user_text),
+        lambda: tasks.reply(user_text, cfg, lambda messages: _complete(cfg, messages),
+                            lambda text: _summarize_page(text, cfg)),
+        lambda: files.reply(user_text, lambda text: _summarize_page(text, cfg)),
+        lambda: companion.reply(user_text, cfg, lambda text: _summarize_page(text, cfg)),
+        lambda: plugins.reply(user_text, cfg),
+    ):
+        result = handler()
+        if result is not None:
+            return result, "neutral"
     remembered = memory.reply(user_text)
     if remembered is not None:
         return remembered, "neutral"
@@ -137,6 +225,7 @@ def respond(user_text, cfg):
 
     recent = history[-9:] if cfg.get("lite") else history
     system_prompt = cfg["system_prompt"]
+    system_prompt += "\n" + companion.context(cfg)
     system_prompt += (
         "\nYou're a Windows companion with explicit app, notes, timer, system-status, and web commands. "
         "If a request reaches you and needs a local or web action, do not claim you performed it. "
@@ -167,7 +256,6 @@ def respond(user_text, cfg):
     history_path.write_text(
         json.dumps(history, indent=2, ensure_ascii=False), encoding="utf-8"
     )
-    memory.record_turn(user_text, answer)
     return answer, emotion
 
 

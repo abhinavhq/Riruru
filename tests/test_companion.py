@@ -19,6 +19,15 @@ from riko import actions, asr, desktop, emotions, info, llm, media, memory, view
 
 
 class CommandTests(unittest.TestCase):
+    def setUp(self):
+        self.memory_folder = TemporaryDirectory()
+        self.memory_patch = patch.object(memory, "DATABASE", Path(self.memory_folder.name) / "memory.sqlite")
+        self.memory_patch.start()
+
+    def tearDown(self):
+        self.memory_patch.stop()
+        self.memory_folder.cleanup()
+
     def test_emotion_presets_and_dialogue(self):
         for name in emotions._PRESETS:
             with self.subTest(name=name):

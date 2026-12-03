@@ -11,7 +11,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, TemporaryFile
 
 import requests
 import soundfile as sf
@@ -70,7 +70,7 @@ def check(cfg):
 def speak(text, cfg, *, emotion="neutral"):
     """Make her say `text`. Returns the path of the WAV file."""
     if cfg["tts"] == "windows":
-        audio = _windows(text, emotion)
+        audio = _windows(text, emotion, cfg)
     elif cfg["tts"] in {"cartesia", "edge"}:
         audio = _cloud_voice(text, cfg, emotion)
     elif cfg["tts"] == "fish":
@@ -123,8 +123,9 @@ def _cloud_voice(text, cfg, emotion):
         import edge_tts
 
         async def speech():
-            voice = edge_tts.Communicate(text, cfg.get("edge_voice", "en-US-JennyNeural"),
-                                         rate=f"{rate * 6:+d}%")
+            voice = edge_tts.Communicate(text, cfg.get("edge_voice") or "en-US-JennyNeural",
+                                         rate=f"{rate * 6 + cfg.get('voice_rate', 0) * 3:+d}%",
+                                         pitch=f"{cfg.get('voice_pitch', 0) * 4:+d}Hz")
             return b"".join([chunk["data"] async for chunk in voice.stream() if chunk["type"] == "audio"])
 
         audio = asyncio.run(asyncio.wait_for(speech(), 12))
@@ -133,42 +134,45 @@ def _cloud_voice(text, cfg, emotion):
     except Exception as exc:
         print(f"[tts] Edge unavailable ({type(exc).__name__}).")
     if sys.platform == "win32":
-        return _windows(text, emotion)
+        return _windows(text, emotion, cfg)
     raise RuntimeError("Cloud speech is unavailable. Install edge-tts or choose another voice.")
 
 
-def _windows(text, emotion="neutral"):
+def _windows(text, emotion="neutral", cfg=None):
     """Render with the installed SAPI voice for speaker and avatar playback."""
     text = re.sub(r'https?://\S+', '', text)
     text = re.sub(r'[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200D]', '', text)
     text = ' '.join(text.split()) or "I'm here, senpai."
     rate, pitch = emotions.voice(emotion)
+    rate = max(-10, min(10, rate + (cfg or {}).get("voice_rate", 0)))
+    pitch = max(-10, min(10, pitch + (cfg or {}).get("voice_pitch", 0)))
     script = r"""
 $ErrorActionPreference = 'Stop'
 $text = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:RIRURU_SPEECH_TEXT))
-$voice = New-Object -ComObject SAPI.SpVoice
-$voicePath = 'SOFTWARE\Microsoft\Speech\Voices\Tokens'
-$femaleVoices = Get-ChildItem -LiteralPath "HKLM:\$voicePath" | Where-Object {
-    (Get-ItemProperty -LiteralPath ($_.PSPath + '\Attributes') -ErrorAction SilentlyContinue).Gender -eq 'Female'
-}
-$selected = $femaleVoices | Sort-Object @{Expression = { $_.PSChildName -notlike '*ZIRA*' }} |
+[Console]::Error.WriteLine('Initializing Windows speech')
+Add-Type -AssemblyName System.Speech
+$voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
+[Console]::Error.WriteLine('Selecting installed voice')
+$femaleVoices = $voice.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Gender -eq 'Female' }
+$selected = $femaleVoices | Sort-Object @{Expression = { $_.VoiceInfo.Name -notlike '*ZIRA*' }} |
     Select-Object -First 1
 if (-not $selected) {
     throw 'No desktop female speech voice is installed in Windows.'
 }
-$token = New-Object -ComObject SAPI.SpObjectToken
-$token.SetId($selected.Name)
-$voice.Voice = $token
+$voice.SelectVoice($selected.VoiceInfo.Name)
 $voice.Rate = [int]$env:RIRURU_SPEECH_RATE
 $escaped = [Security.SecurityElement]::Escape($text)
-$styled = '<pitch absmiddle="' + [int]$env:RIRURU_SPEECH_PITCH + '">' + $escaped + '</pitch>'
-$file = New-Object -ComObject SAPI.SpFileStream
-$file.Open($env:RIRURU_SPEECH_WAV, 3, $false)
+$pitchPercent = [int]([Math]::Round(([Math]::Pow(2, [int]$env:RIRURU_SPEECH_PITCH / 12.0) - 1) * 100))
+$pitchValue = if ($pitchPercent -ge 0) { '+' + $pitchPercent + '%' } else { '' + $pitchPercent + '%' }
+$language = $selected.VoiceInfo.Culture.Name
+$styled = '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="' + $language + '"><prosody pitch="' + $pitchValue + '">' + $escaped + '</prosody></speak>'
 try {
-    $voice.AudioOutputStream = $file
-    $voice.Speak($styled, 8) | Out-Null
+    $voice.SetOutputToWaveFile($env:RIRURU_SPEECH_WAV)
+    [Console]::Error.WriteLine('Rendering voice')
+    $voice.SpeakSsml($styled)
+    [Console]::Error.WriteLine('Voice rendered')
 } finally {
-    $file.Close()
+    $voice.Dispose()
 }
 """
     with TemporaryDirectory(prefix="riruru-speech-") as folder:
@@ -180,13 +184,23 @@ try {
             "RIRURU_SPEECH_RATE": str(rate),
             "RIRURU_SPEECH_PITCH": str(pitch),
         }
-        result = subprocess.run(
-            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
-            env=env, capture_output=True, text=True, errors="replace", timeout=45,
-            creationflags=subprocess.CREATE_NO_WINDOW,
-        )
-        if result.returncode:
-            raise RuntimeError(f"[tts] Windows speech failed: {result.stderr.strip()}")
+        # File-backed diagnostics avoid waiting on inherited pipe handles from
+        # speech/COM child processes after PowerShell has finished writing the WAV.
+        with TemporaryFile() as diagnostic:
+            try:
+                result = subprocess.run(
+                    ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script],
+                    env=env, stdout=subprocess.DEVNULL, stderr=diagnostic, timeout=20,
+                    creationflags=subprocess.CREATE_NO_WINDOW,
+                )
+            except subprocess.TimeoutExpired as exc:
+                diagnostic.seek(0)
+                progress = diagnostic.read().decode("utf-8", "replace").strip()
+                raise RuntimeError("[tts] Windows speech timed out. " + progress) from exc
+            if result.returncode:
+                diagnostic.seek(0)
+                error = diagnostic.read().decode("utf-8", "replace").strip()
+                raise RuntimeError(f"[tts] Windows speech failed: {error}")
         return wav.read_bytes()
 
 

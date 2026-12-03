@@ -21,8 +21,10 @@ system_prompt: |
   Keep casual replies to one or two short sentences unless the user asks for detail.
 
 # ── Her look ─────────────────────────────────────────────────
-vrm_model: client/models/riruru-nocturne.vrm   # any .vrm file (VRoid Studio exports work)
-lite_vrm_model: client/models/riruru-original-wine.vrm
+vrm_model: client/models/riruru-studio.vrm   # studio fitting library; other VRM models also work
+lite_vrm_model: client/models/riruru-studio.vrm
+lite_default: true
+open_browser: true
 
 # ── Her ears (speech to text) ────────────────────────────────
 # local = Faster-Whisper, free, runs on your PC

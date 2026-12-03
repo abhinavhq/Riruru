@@ -1,0 +1,219 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
+import { setupHud } from './hud.js';
+import { createPerformance } from './studio/performance.js';
+import { createStage } from './studio/stage.js';
+import { connectSpeech } from './studio/speech.js';
+import { setupCompanion } from './companion.js';
+
+const sources = {
+  studio: 'models/riruru-studio.vrm', 'silver-ginkgo': 'models/riruru-studio.vrm',
+  'original-wine': 'models/riruru-studio.vrm', 'ginkgo-classic': 'models/riruru-silver-ginkgo.vrm',
+  'wine-jacket': 'models/riruru-original-wine.vrm', riruru: 'models/riruru-nocturne.vrm', riko: 'models/riruru-nocturne.vrm'
+};
+async function resource(url, type) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('Could not load ' + url + ' (HTTP ' + res.status + ').');
+  return res[type]();
+}
+
+export async function startAvatar() {
+  const viewport = document.querySelector('#viewport');
+  const loading = document.querySelector('#loading');
+  const params = new URLSearchParams(location.search);
+  const lite = params.get('lite') === '1';
+  const canvas = document.querySelector('#avatar-canvas');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: lite ? 'low-power' : 'default' });
+  renderer.xr.enabled = true;
+  renderer.xr.setReferenceSpaceType('local-floor');
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  const hud = setupHud(canvas);
+  const loader = new GLTFLoader().register(parser => new VRMLoaderPlugin(parser));
+  const url = sources[params.get('preview')] ?? 'avatar.vrm';
+  const [buffer, moods] = await Promise.all([resource(url, 'arrayBuffer'), resource('studio/emotions.json', 'json')]);
+  loading.textContent = 'Preparing Riruru’s rig…';
+  const gltf = await loader.parseAsync(buffer, new URL('.', location.href).href);
+  const vrm = gltf.userData.vrm;
+  if (!vrm?.humanoid) throw Error('The configured avatar needs a VRM humanoid rig.');
+  VRMUtils.rotateVRM0(vrm);
+  const scene = new THREE.Scene();
+  scene.add(vrm.scene);
+  scene.updateMatrixWorld(true);
+  const camera = new THREE.PerspectiveCamera(30, 1, .025, 40);
+  const stage = createStage(vrm, scene, renderer, camera, viewport, lite);
+  window.addEventListener('riruru:screenshot',()=>{
+    renderer.render(scene,camera);
+    canvas.toBlob(blob=>{
+      if(!blob)return;
+      const url=URL.createObjectURL(blob),link=document.createElement('a');
+      link.href=url;link.download='riruru-portrait.png';link.click();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+    },'image/png');
+  });
+  const isStudio = gltf.parser.json.asset.extras?.riruruStudioCatalog === 1;
+  const armAngle = isStudio || /Nocturne|Silver Ginkgo/.test(vrm.meta.name) ? .81 : 1.30;
+  const performance = createPerformance(vrm, moods, camera, canvas, armAngle);
+  const speech = connectSpeech(document.querySelector('#voice'), document.querySelector('#start'), performance, hud);
+  let settings = { view: 'full', emotion: 'auto', motion: 'idle', eyeContact: true, lighting: 'studio', background: '#24222b' };
+  let fiber, studio, engine;
+  let renderedFrames = 0;
+  let room;
+  function resize() {
+    const width = Math.max(1, viewport.clientWidth), height = Math.max(1, viewport.clientHeight);
+    stage.resize(width, height);
+    fiber?.resize(width, height);
+  }
+  resize();
+  if (isStudio) {
+    const [{createStudioEngine}, {mountStudio, mountScene}, catalog] = await Promise.all([
+      import('./studio/engine.js'), import('./studio/dist/studio.js'), resource('studio/assets/catalog.json','json')
+    ]);
+    engine = createStudioEngine(gltf, buffer);
+    for (const entry of await engine.restoreWearables()) {
+      catalog.slots[entry.slot]?.push({ id: entry.option, label: entry.label });
+    }
+    fiber = await mountScene(canvas, renderer, scene, camera, { width: viewport.clientWidth, height: viewport.clientHeight });
+    studio = mountStudio(document.getElementById('studio-root'), {
+      catalog, apply: engine.apply, exportModel: engine.exportModel, importWearable: engine.importWearable,
+      stage(next) {
+        settings = next; stage.apply(settings);
+        document.querySelector('#theme-color').value = next.background;
+      },
+      onMount() {
+        const dock = document.querySelector('#companion-dock');
+        dock.append(document.querySelector('#hud'), document.querySelector('#start'));
+        setupCompanion(dock);
+        resize();
+      }
+    });
+    // Every edit uses the same store as the inspector, including validation, persistence and undo.
+    const api = {
+      getAppearance: studio.getAppearance, setAppearance: studio.setAppearance, setPreset: studio.setPreset,
+      getStage: studio.getStage, setStage: studio.setStage, exportModel: engine.exportModel,
+      async importWearable(file, options) {
+        const item = await engine.importWearable(file, options);
+        catalog.slots[item.slot].push({ id: item.option, label: item.label });
+        api.equip(item.slot, item.option);
+        return item;
+      },
+      options: () => structuredClone(catalog.slots),
+      async importEnvironment(file) {
+        if (file.size > 32 * 1024 * 1024) throw Error('Choose a room GLB under 32 MB.');
+        const bytes = await file.arrayBuffer();
+        const {unpack, validateAvatar} = await import('./studio/export-model.js');
+        const source = unpack(bytes);
+        validateAvatar(source, 'glb');
+        if (source.json.skins?.length || source.json.extensions?.VRMC_vrm) throw Error('Choose a static room GLB.');
+        const imported = await new GLTFLoader().parseAsync(bytes, '');
+        if (room) {
+          scene.remove(room);
+          room.traverse(node => {
+            node.geometry?.dispose();
+            for (const material of [node.material].flat().filter(Boolean)) {
+              for (const value of Object.values(material)) if (value?.isTexture) value.dispose();
+              material.dispose();
+            }
+          });
+        }
+        room = imported.scene;
+        scene.add(room);
+      },
+      equip(slot, option) {
+        if (slot === 'accessory') return api.accessorize(option, { enabled: true });
+        const look = studio.getAppearance();
+        look.parts[slot] = option;
+        studio.setAppearance(look);
+      },
+      accessorize(option, changes) {
+        const look = studio.getAppearance();
+        look.accessories[option] = { enabled: true, ...look.accessories[option], ...changes };
+        studio.setAppearance(look);
+      },
+      state(value = null) { performance.state(value); },
+      lipSync: speech.lipSync,
+      greet: performance.greet
+    };
+    api.diagnostics = () => ({
+      visemes: Object.fromEntries(['aa','ee','ih','oh','ou'].map(name => [name, vrm.expressionManager.getValue(name)])),
+      speaking: !document.querySelector('#voice').paused,
+      humanoidBones: Object.keys(vrm.humanoid.humanBones).length,
+      triangles: renderer.info.render.triangles,
+      frames: renderedFrames, audio: speech.diagnostics(), hidden: document.hidden
+    });
+    window.RiruruStudio = Object.freeze(api);
+    let commandRevision = 0;
+    let commandSession;
+    addEventListener('riruru:hud', ({ detail }) => {
+      const session = detail.companion?.session;
+      if (session !== commandSession) {
+        commandSession = session;
+        commandRevision = 0;
+        try {
+          const saved = JSON.parse(localStorage.getItem('riruru.avatar-command') || '{}');
+          if (saved.session === session) commandRevision = saved.revision || 0;
+        } catch {}
+      }
+      const command = detail.companion?.avatar;
+      if (!command || command.revision <= commandRevision) return;
+      commandRevision = command.revision;
+      try {localStorage.setItem('riruru.avatar-command', JSON.stringify({session,revision:commandRevision}));} catch {}
+      if (command.action === 'preset') api.setPreset(command.value);
+      if (command.action === 'stage') api.setStage(command.value);
+      if (command.action === 'equip') api.equip(command.slot, command.value);
+      if (command.action === 'accessory') api.accessorize(command.value, { enabled: command.enabled });
+      if (command.action === 'vision') void hud.analyze(command.value);
+      if (command.action === 'collection') {
+        const look = api.getAppearance(), outfit = catalog.collections[command.value];
+        for (const [slot, value] of Object.entries(outfit)) {
+          if (slot === 'accessory') look.accessories = Object.fromEntries(value.map(id => [id, {enabled:true}]));
+          else look.parts[slot] = value;
+        }
+        api.setAppearance(look);
+      }
+    });
+    document.querySelector('#theme-color').addEventListener('input', e => studio.setStage({ background: e.target.value }));
+    dispatchEvent(new CustomEvent('riruru:ready', { detail: api }));
+  }
+  stage.apply(settings);
+  const home = vrm.scene.position.clone();
+  renderer.xr.addEventListener('sessionstart', () => {vrm.scene.position.set(0,0,-2);});
+  renderer.xr.addEventListener('sessionend', () => {vrm.scene.position.copy(home);});
+  addEventListener('riruru:vr', async () => {
+    try {
+      if (!navigator.xr || !await navigator.xr.isSessionSupported('immersive-vr')) throw Error('A supported WebXR headset is required.');
+      const session = await navigator.xr.requestSession('immersive-vr', {optionalFeatures:['local-floor']});
+      await renderer.xr.setSession(session);
+    } catch (error) {
+      document.querySelector('#control-result').textContent = error.message;
+    }
+  });
+  if (params.get('floating') === '1') {
+    const style = document.createElement('style');
+    style.textContent = '.floating-avatar body,.floating-avatar #viewport {background:transparent!important}.floating-avatar #studio-root{display:none}.floating-avatar #viewport{inset:0!important}#float-enable{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:20;padding:9px;cursor:pointer}';
+    document.head.append(style);document.documentElement.classList.add('floating-avatar');
+    const enable = document.createElement('button');
+    enable.id = 'float-enable';enable.textContent = 'Enable voice · double-click to customize';
+    enable.onclick = () => document.querySelector('#start').click();
+    enable.ondblclick = () => {document.documentElement.classList.remove('floating-avatar');enable.remove();};
+    document.body.append(enable);
+  }
+  new ResizeObserver(resize).observe(viewport);
+  loading.hidden = true;
+  let previous = -1;
+  function animate(now) {
+    if ((!renderer.xr.isPresenting && document.hidden) || (lite && !renderer.xr.isPresenting && previous >= 0 && now - previous < 30)) return;
+    const dt = previous < 0 ? .016 : Math.min(.1, (now - previous) / 1000);
+    previous = now;
+    renderedFrames += 1;
+    const sound = speech.sample();
+    performance.pose(dt, settings, hud, sound);
+    hud.voiceLevel.value = Math.min(1, sound.level > .005 ? sound.level * 6 : hud.micLevel || 0);
+    stage.update(dt);
+    if (!hud.mediaVisible) {
+      if (fiber) fiber.render(now);
+      else renderer.render(scene, camera);
+    }
+  }
+  renderer.setAnimationLoop(animate);
+}

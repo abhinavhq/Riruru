@@ -1,7 +1,7 @@
 """Local SQLite memory and persistent reminder scheduling."""
 import re
 import sqlite3
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import datetime, timedelta
 from threading import Event
 from time import monotonic
@@ -29,6 +29,10 @@ def _database():
                 CREATE TABLE IF NOT EXISTS reminders (
                     id INTEGER PRIMARY KEY AUTOINCREMENT, message TEXT NOT NULL, due REAL NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS sessions (
+                    id INTEGER PRIMARY KEY, started TEXT NOT NULL, ended TEXT NOT NULL,
+                    summary TEXT NOT NULL, consumed INTEGER NOT NULL DEFAULT 0
+                );
             """)
             yield connection
     finally:
@@ -46,6 +50,11 @@ def context(text):
         facts, key=lambda fact: len(keywords & set(re.findall(r"\b\w{3,}\b", fact.casefold()))),
         reverse=True,
     )[:6]
+    from riko import runtime
+    if runtime.snapshot()["settings"].get("semantic_memory", False):
+        from riko.semantic import recall
+        semantic = recall(text, facts)
+        relevant = list(dict.fromkeys([*semantic, *relevant]))[:6]
     hour = datetime.now().hour
     time_of_day = "morning" if hour < 12 else "afternoon" if hour < 18 else "evening"
     familiar = "familiar, with occasional playful teasing" if total >= 20 else "friendly and getting acquainted"
@@ -56,6 +65,26 @@ def _save_fact(db, fact):
     db.execute("INSERT OR REPLACE INTO facts VALUES (?,?)", (fact, datetime.now().isoformat()))
 
 
+def facts():
+    with _database() as db:
+        return [{"fact": fact, "saved": saved} for fact, saved in
+                db.execute("SELECT fact,saved FROM facts ORDER BY saved DESC")]
+
+
+def forget(fact):
+    if not isinstance(fact, str) or not fact or len(fact) > 1000:
+        raise ValueError("Choose an exact saved memory.")
+    with _database() as db:
+        return _forget(db, fact)
+
+
+def _forget(db, fact):
+    removed = bool(db.execute("DELETE FROM facts WHERE fact = ?", (fact,)).rowcount)
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='embeddings'").fetchone():
+        db.execute("DELETE FROM embeddings WHERE fact = ? COLLATE NOCASE", (fact,))
+    return removed
+
+
 def record_turn(text, answer):
     with _database() as db:
         db.execute("INSERT INTO turns(prompt,answer,saved) VALUES (?,?,?)",
@@ -64,6 +93,38 @@ def record_turn(text, answer):
                                   text.strip(), re.I)
         if preference:
             _save_fact(db, preference[0].rstrip(".!"))
+
+
+def start_session():
+    """Return a finalizer capturing this database, including during test isolation."""
+    started = datetime.now().isoformat()
+    location = DATABASE
+    with _database():
+        pass
+    def finish():
+        if not location.exists():
+            return
+        try:
+            with closing(sqlite3.connect(location, timeout=4)) as db, db:
+                rows = db.execute("SELECT prompt FROM turns WHERE saved >= ? ORDER BY id DESC LIMIT 8",
+                                  (started,)).fetchall()
+                topics = list(dict.fromkeys(row[0][:150] for row in reversed(rows)))
+                if topics:
+                    db.execute("INSERT INTO sessions(started,ended,summary) VALUES (?,?,?)",
+                               (started, datetime.now().isoformat(), "We discussed " + "; ".join(topics)))
+        except sqlite3.Error as exc:
+            print("[memory] Session recap could not be saved: " + type(exc).__name__)
+    return finish
+
+
+def previous_summary():
+    today = datetime.now().date().isoformat()
+    with _database() as db:
+        row = db.execute("SELECT id,summary FROM sessions WHERE ended < ? AND consumed=0 ORDER BY id DESC LIMIT 1",
+                         (today,)).fetchone()
+        if row:
+            db.execute("UPDATE sessions SET consumed=1 WHERE id=?", (row[0],))
+    return row[1] if row else ""
 
 
 def reply(text):
@@ -92,7 +153,7 @@ def reply(text):
                 return "I found no matching memories, senpai."
             return f"Here's what I remember, senpai. {facts[0]}"
         if forget:
-            count = db.execute("DELETE FROM facts WHERE fact = ?", (forget[1],)).rowcount
+            count = _forget(db, forget[1])
             return "I removed that memory, senpai." if count else "Say the exact memory to forget, senpai."
         if past:
             match = db.execute(
@@ -111,10 +172,19 @@ def reply(text):
                 return "Choose a reminder time between one second and one year, senpai."
             date = datetime.now() + timedelta(seconds=seconds)
             cursor = db.execute("INSERT INTO reminders(message,due) VALUES (?,?)", (remind[1][:500], date.timestamp()))
-            return f"Reminder {cursor.lastrowid} is set for {date:%B %d at %I:%M %p}, senpai."
+            identifier = cursor.lastrowid
+            from riko import background, runtime
+            native = runtime.snapshot()["settings"].get("native_reminders", False)
+            scheduled = background.schedule(identifier, date.timestamp()) if native else False
+            return (f"Reminder {identifier} is set for {date:%B %d at %I:%M %p}, senpai. "
+                    + ("Windows can alert you even when Riruru is closed." if scheduled
+                       else "Keep Riruru running for the alert."))
         if cancel:
             identifier = int(cancel[1]) if cancel[1].isdigit() else _NUMBERS.get(cancel[1], 0)
             count = db.execute("DELETE FROM reminders WHERE id = ?", (identifier,)).rowcount
+            from riko import background, runtime
+            if count and runtime.snapshot()["settings"].get("native_reminders", False):
+                background.cancel(identifier)
             return "I canceled it, senpai." if count else "That reminder was not found, senpai."
         reminders = db.execute("SELECT id,message,due FROM reminders ORDER BY due").fetchall()
         for number, message, due in reminders:
@@ -127,7 +197,10 @@ def notify_loop(notify, stop, proactive=False, watch_games=False):
     next_checkin = monotonic() + 600
     next_game_check = monotonic()
     previous_games = set()
+    next_game_comment = monotonic() + 600
     while not stop.is_set():
+        from riko import runtime
+        settings = runtime.snapshot()["settings"]
         if DATABASE.exists():
             try:
                 with _database() as db:
@@ -139,10 +212,12 @@ def notify_loop(notify, stop, proactive=False, watch_games=False):
                     notify("Reminder", message)
             except sqlite3.Error as exc:
                 print(f"[reminders] {exc}")
-        if proactive and monotonic() >= next_checkin:
-            notify("Riruru", "Hey, senpai. How's it going?")
+        if settings.get("check_ins", proactive) and monotonic() >= next_checkin:
+            hour = datetime.now().hour
+            greeting = "morning" if hour < 12 else "afternoon" if hour < 18 else "evening"
+            notify("Riruru", f"How's your {greeting} going, senpai? I'm here if you need anything.")
             next_checkin = monotonic() + 600
-        if watch_games and monotonic() >= next_game_check:
+        if settings.get("watch_games", watch_games) and monotonic() >= next_game_check:
             from riko import desktop
             from subprocess import SubprocessError
 
@@ -154,6 +229,9 @@ def notify_loop(notify, stop, proactive=False, watch_games=False):
                 for name in sorted(previous_games - games):
                     notify("Gaming", f"Finished playing {name}? Hope it went well, senpai.")
                 previous_games = games
+                if games and monotonic() >= next_game_comment:
+                    notify("Gaming", f"Still playing {', '.join(sorted(games))}? Enjoy your game, senpai.")
+                    next_game_comment = monotonic() + 600
             except (OSError, SubprocessError) as exc:
                 print(f"[games] {exc}")
         stop.wait(1)

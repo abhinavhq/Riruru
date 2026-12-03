@@ -7,12 +7,15 @@ import shutil
 import subprocess
 import threading
 from datetime import datetime
+from itertools import chain
+from pathlib import Path
 
 from riko.config import ROOT
+from riko import clock
 
 NOTES = ROOT / "riruru-notes.txt"
 PROJECT_DIRS = ("riko", "client", "docs", "character_files")
-FILE_TYPES = {".py", ".md", ".yaml", ".toml", ".html", ".js", ".css", ".vrm", ".png"}
+FILE_TYPES = {".py", ".md", ".yaml", ".toml", ".html", ".ts", ".tsx", ".js", ".css", ".vrm", ".glb", ".png"}
 APP_NAMES = {"notepad": "notepad.exe", "calculator": "calc.exe", "file explorer": "explorer.exe",
              "explorer": "explorer.exe", "paint": "mspaint.exe"}
 NUMBERS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "ten": 10,
@@ -41,8 +44,13 @@ def _status():
 
 def _find_files(query):
     query = query.casefold()
+    def project_files():
+        for name in PROJECT_DIRS:
+            for folder, subdirs, filenames in os.walk(ROOT / name):
+                subdirs[:] = [d for d in subdirs if d not in {"node_modules", "__pycache__"}]
+                yield from (Path(folder) / file for file in filenames)
     files = sorted(
-        (path for path in (*ROOT.iterdir(), *(p for name in PROJECT_DIRS for p in (ROOT / name).rglob("*")))
+        (path for path in chain(ROOT.iterdir(), project_files())
          if path.suffix.casefold() in FILE_TYPES and path.is_file()
          and query in path.name.casefold()),
         key=lambda path: (path.name.casefold() != query, path.as_posix().casefold()),
@@ -74,6 +82,9 @@ def _timer_finished(label):
 
 
 def reply(user_text, summarize=None):
+    current_time = clock.reply(user_text)
+    if current_time is not None:
+        return current_time
     command = re.sub(r"^(?:(?:can|could|would) you|please)\s+", "", user_text.strip(), flags=re.I)
     original = command
     command = command.rstrip(".?!").strip()
@@ -94,8 +105,6 @@ def reply(user_text, summarize=None):
             return "I can check your laptop, open apps, remember notes, set timers, and use the web. The terminal has examples, senpai."
         if lower in {"system status", "check system status", "check my laptop", "run diagnostics"}:
             return _status()
-        if lower in {"what time is it", "tell me the time", "current time"}:
-            return datetime.now().strftime("It's %I:%M %p, senpai.")
         if lower in {"what date is it", "what day is it", "what's the date", "current date"}:
             return datetime.now().strftime("It's %A, %B %d, %Y, senpai.")
         if lower.startswith(("open ", "launch ", "start ")):

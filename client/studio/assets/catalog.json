@@ -1,0 +1,400 @@
+{
+  "slots": {
+    "hair": [
+      {
+        "id": "bob",
+        "label": "Silver bob"
+      },
+      {
+        "id": "long-wine",
+        "label": "Wine layers"
+      },
+      {
+        "id": "shoulder",
+        "label": "Shoulder-length lob"
+      },
+      {
+        "id": "straight",
+        "label": "Long straight"
+      },
+      {
+        "id": "wolf",
+        "label": "Wolf cut"
+      },
+      {
+        "id": "hime",
+        "label": "Hime cut"
+      },
+      {
+        "id": "ponytail",
+        "label": "High ponytail"
+      },
+      {
+        "id": "messy",
+        "label": "Tousled layers"
+      },
+      {
+        "id": "sideswept",
+        "label": "Side part"
+      }
+    ],
+    "bangs": [
+      {
+        "id": "none",
+        "label": "None"
+      },
+      {
+        "id": "swept",
+        "label": "Swept fringe"
+      },
+      {
+        "id": "blunt",
+        "label": "Straight blunt fringe"
+      },
+      {
+        "id": "curtain",
+        "label": "Curtain fringe"
+      }
+    ],
+    "top": [
+      {
+        "id": "none",
+        "label": "None"
+      },
+      {
+        "id": "jersey",
+        "label": "Fitted jersey"
+      },
+      {
+        "id": "hoodie",
+        "label": "Oversized hoodie"
+      },
+      {
+        "id": "knit",
+        "label": "Cable-knit sweater"
+      },
+      {
+        "id": "layered",
+        "label": "Layered overshirt"
+      }
+    ],
+    "jacket": [
+      {
+        "id": "none",
+        "label": "None"
+      },
+      {
+        "id": "moto",
+        "label": "Leather moto"
+      },
+      {
+        "id": "denim",
+        "label": "Indigo denim"
+      },
+      {
+        "id": "cardigan",
+        "label": "Open cardigan"
+      },
+      {
+        "id": "tech",
+        "label": "Circuit jacket"
+      }
+    ],
+    "bottom": [
+      {
+        "id": "none",
+        "label": "None"
+      },
+      {
+        "id": "pleated",
+        "label": "Knife-pleat skirt"
+      },
+      {
+        "id": "cargo",
+        "label": "Charcoal cargo pants"
+      },
+      {
+        "id": "wide",
+        "label": "Wide-leg denim"
+      },
+      {
+        "id": "techwear",
+        "label": "Techwear trousers"
+      }
+    ],
+    "dress": [
+      {
+        "id": "none",
+        "label": "None"
+      },
+      {
+        "id": "ginkgo",
+        "label": "Embroidered gothic dress"
+      },
+      {
+        "id": "slip",
+        "label": "Bias-cut satin dress"
+      }
+    ],
+    "footwear": [
+      {
+        "id": "thigh-boots",
+        "label": "Thigh-high leather boots"
+      },
+      {
+        "id": "platforms",
+        "label": "Platform combat boots"
+      },
+      {
+        "id": "sneakers",
+        "label": "Low-top sneakers"
+      }
+    ],
+    "gloves": [
+      {
+        "id": "none",
+        "label": "None"
+      },
+      {
+        "id": "satin",
+        "label": "Black satin gloves"
+      }
+    ],
+    "stockings": [
+      {
+        "id": "none",
+        "label": "None"
+      },
+      {
+        "id": "sheer",
+        "label": "Sheer thigh-highs"
+      }
+    ],
+    "accessory": [
+      {
+        "id": "blindfold",
+        "label": "Satin blindfold"
+      },
+      {
+        "id": "headband",
+        "label": "Black headband"
+      },
+      {
+        "id": "brooch",
+        "label": "Amethyst brooch"
+      },
+      {
+        "id": "locket",
+        "label": "Silver heart locket"
+      },
+      {
+        "id": "necklace",
+        "label": "Vintage necklace"
+      },
+      {
+        "id": "rings",
+        "label": "Gothic signet rings"
+      },
+      {
+        "id": "choker",
+        "label": "Velvet choker"
+      },
+      {
+        "id": "earrings",
+        "label": "Garnet earrings"
+      },
+      {
+        "id": "cuffs",
+        "label": "Silver ear cuffs"
+      },
+      {
+        "id": "bracelets",
+        "label": "Stacked bracelets"
+      },
+      {
+        "id": "clips",
+        "label": "Crossed hairpins"
+      },
+      {
+        "id": "glasses",
+        "label": "Oval glasses"
+      },
+      {
+        "id": "chain",
+        "label": "Waist chain"
+      },
+      {
+        "id": "nails",
+        "label": "Burgundy lacquer"
+      },
+      {
+        "id": "liner",
+        "label": "Winged eyeliner"
+      },
+      {
+        "id": "freckles",
+        "label": "Freckles"
+      },
+      {
+        "id": "beauty-mark",
+        "label": "Beauty mark"
+      }
+    ]
+  },
+  "collections": {
+    "gothic": {
+      "top": "none",
+      "jacket": "none",
+      "bottom": "none",
+      "dress": "ginkgo",
+      "footwear": "thigh-boots",
+      "gloves": "satin",
+      "stockings": "none",
+      "accessory": [
+        "blindfold",
+        "headband",
+        "brooch"
+      ]
+    },
+    "alternative": {
+      "top": "jersey",
+      "jacket": "moto",
+      "bottom": "pleated",
+      "dress": "none",
+      "footwear": "platforms",
+      "gloves": "none",
+      "stockings": "sheer",
+      "accessory": [
+        "locket",
+        "necklace",
+        "rings",
+        "earrings",
+        "choker",
+        "nails"
+      ]
+    },
+    "streetwear": {
+      "top": "hoodie",
+      "jacket": "none",
+      "bottom": "wide",
+      "dress": "none",
+      "footwear": "sneakers",
+      "gloves": "none",
+      "stockings": "none",
+      "accessory": [
+        "bracelets"
+      ]
+    },
+    "casual": {
+      "top": "knit",
+      "jacket": "none",
+      "bottom": "pleated",
+      "dress": "none",
+      "footwear": "sneakers",
+      "gloves": "none",
+      "stockings": "none",
+      "accessory": [
+        "necklace",
+        "clips"
+      ]
+    },
+    "cyberpunk": {
+      "top": "jersey",
+      "jacket": "tech",
+      "bottom": "techwear",
+      "dress": "none",
+      "footwear": "platforms",
+      "gloves": "none",
+      "stockings": "none",
+      "accessory": [
+        "cuffs",
+        "chain",
+        "rings"
+      ]
+    }
+  },
+  "presets": {
+    "gothic-automata": {
+      "top": "none",
+      "jacket": "none",
+      "bottom": "none",
+      "dress": "ginkgo",
+      "footwear": "thigh-boots",
+      "gloves": "satin",
+      "stockings": "none",
+      "accessory": [
+        "blindfold",
+        "headband",
+        "brooch"
+      ],
+      "hair": "bob",
+      "bangs": "swept"
+    },
+    "crimson-noir": {
+      "top": "jersey",
+      "jacket": "moto",
+      "bottom": "pleated",
+      "dress": "none",
+      "footwear": "platforms",
+      "gloves": "none",
+      "stockings": "sheer",
+      "accessory": [
+        "locket",
+        "necklace",
+        "rings",
+        "earrings",
+        "choker",
+        "nails"
+      ],
+      "hair": "long-wine",
+      "bangs": "blunt"
+    },
+    "midnight-elegance": {
+      "top": "none",
+      "jacket": "none",
+      "bottom": "none",
+      "dress": "slip",
+      "footwear": "platforms",
+      "gloves": "none",
+      "stockings": "none",
+      "accessory": [
+        "necklace",
+        "rings",
+        "earrings"
+      ],
+      "hair": "hime",
+      "bangs": "blunt"
+    },
+    "soft-cherry": {
+      "top": "knit",
+      "jacket": "none",
+      "bottom": "pleated",
+      "dress": "none",
+      "footwear": "sneakers",
+      "gloves": "none",
+      "stockings": "none",
+      "accessory": [
+        "necklace",
+        "clips"
+      ],
+      "hair": "shoulder",
+      "bangs": "curtain"
+    },
+    "cyber-noir": {
+      "top": "jersey",
+      "jacket": "tech",
+      "bottom": "techwear",
+      "dress": "none",
+      "footwear": "platforms",
+      "gloves": "none",
+      "stockings": "none",
+      "accessory": [
+        "cuffs",
+        "chain",
+        "rings"
+      ],
+      "hair": "wolf",
+      "bangs": "swept"
+    }
+  }
+}

@@ -17,6 +17,7 @@ import soundfile as sf
 from openai import OpenAI
 
 from riko.config import need_key
+from riko import runtime
 
 SAMPLE_RATE = 16000                # what Whisper expects
 WHISPER_MODEL = "base.en"          # bigger = more accurate, slower: small.en, medium.en
@@ -56,13 +57,42 @@ def check(cfg):
             _wake_model = WhisperModel("tiny.en", device="cpu", compute_type="int8", cpu_threads=2)
 
 
-def record():
+def _enter(prompt, stop):
+    if stop is None:
+        input(prompt)
+        return True
+    print(prompt, end="", flush=True)
+    if os.name == "nt":
+        import msvcrt
+        while not stop.is_set():
+            if msvcrt.kbhit():
+                key = msvcrt.getwch()
+                if key in {"\r", "\n"}:
+                    print()
+                    return True
+                if key == "\x03":
+                    raise KeyboardInterrupt
+            sleep(.025)
+    else:
+        import select
+        import sys
+        while not stop.is_set():
+            if select.select([sys.stdin], [], [], .05)[0]:
+                if not sys.stdin.readline():
+                    raise EOFError
+                return True
+    return False
+
+
+def record(stop=None):
     """Push-to-talk: Enter to start, Enter to stop. Returns WAV bytes, or None if nothing was recorded."""
-    input("\nPress ENTER to talk...")
+    if not _enter("\nPress ENTER to talk...", stop):
+        return None
     chunks = []
     with sd.InputStream(samplerate=SAMPLE_RATE, channels=1, dtype="float32",
                         callback=lambda data, *_: chunks.append(data.copy())):
-        input("Recording... press ENTER to stop")
+        if not _enter("Recording... press ENTER to stop", stop):
+            return None
     if not chunks:
         return None
     audio = np.concatenate(chunks)
@@ -76,7 +106,7 @@ def _wav(audio):
     return wav.getvalue()
 
 
-def record_hotkey():
+def record_hotkey(stop=None):
     """Hold Ctrl+Space to capture a command on Windows."""
     from ctypes import windll
 
@@ -85,13 +115,19 @@ def record_hotkey():
 
     print("\nHold Ctrl+Space to talk...", flush=True)
     while not held():
+        if stop is not None and stop.is_set():
+            return None
         sleep(0.025)
     chunks = []
     with sd.InputStream(samplerate=SAMPLE_RATE, channels=1, dtype="float32", blocksize=480) as stream:
         while held() and len(chunks) < 665:
+            if stop is not None and stop.is_set():
+                return None
             block, _ = stream.read(480)
             chunks.append(block)
     while held():
+        if stop is not None and stop.is_set():
+            return None
         sleep(0.025)
     return _wav(np.concatenate(chunks)) if len(chunks) >= 5 else None
 
@@ -109,6 +145,7 @@ def _listen(stream, *, wait_blocks, max_blocks, pause_blocks, stop=None, on_star
         if overflow:
             recent.clear()
         level = float(np.sqrt(np.mean(np.square(block - block.mean()))))
+        runtime.microphone_level(level)
         speaking = level > max(0.003, noise * 3.2)
         if not captured:
             recent.append(block)
@@ -172,21 +209,24 @@ def play_with_barge_in(play):
 def _wake_text(audio):
     segments, _ = _wake_model.transcribe(
         audio, language="en", beam_size=1, condition_on_previous_text=False,
-        temperature=0, without_timestamps=True, hotwords="Hey Riruru",
+        temperature=0, without_timestamps=True,
+        hotwords="Hey " + runtime.snapshot()["name"],
     )
     return "".join(segment.text for segment in segments).strip()
 
 
-def wait_for_wake_word():
+def wait_for_wake_word(stop=None):
     """Wait for local detection and return audio only for an inline command."""
-    print('\nWaiting for "Hey Riruru"...', flush=True)
+    print(f'\nWaiting for "Hey {runtime.snapshot()["name"]}"...', flush=True)
     while True:
+        if stop is not None and stop.is_set():
+            return None
         with sd.InputStream(samplerate=SAMPLE_RATE, channels=1, dtype="float32", blocksize=480) as stream:
-            audio = _listen(stream, wait_blocks=200, max_blocks=400, pause_blocks=19)
+            audio = _listen(stream, wait_blocks=200, max_blocks=400, pause_blocks=19, stop=stop)
         if audio is None:
             continue
         wake_text = _wake_text(audio)
-        wake = _WAKE.match(wake_text)
+        wake = _wake_pattern().match(wake_text)
         if not wake:
             continue
         if wake_text[wake.end():].strip():
@@ -200,16 +240,24 @@ def wait_for_wake_word():
         return None
 
 
-def record_follow_up():
+def record_follow_up(stop=None):
     """Record the next turn, or return None when the active session goes idle."""
     print("Listening... speak when ready, or say 'go to sleep'.", flush=True)
     with sd.InputStream(samplerate=SAMPLE_RATE, channels=1, dtype="float32", blocksize=480) as stream:
-        audio = _listen(stream, wait_blocks=CONVERSATION_IDLE_BLOCKS, max_blocks=665, pause_blocks=26)
+        audio = _listen(stream, wait_blocks=CONVERSATION_IDLE_BLOCKS, max_blocks=665, pause_blocks=26, stop=stop)
     return _wav(audio) if audio is not None else None
 
 
 def without_wake_word(text):
-    return _WAKE.sub("", text, count=1).strip()
+    return _wake_pattern().sub("", text, count=1).strip()
+
+
+def _wake_pattern():
+    name = runtime.snapshot()["name"]
+    if name.casefold() == "riruru":
+        return _WAKE
+    return re.compile(_WAKE.pattern + r"|^hey[\s,!.:-]+" + re.escape(name)
+                      + r"(?=$|[\s,.!?:-])[\s,.!?:-]*", re.I)
 
 
 @lru_cache(maxsize=1)
