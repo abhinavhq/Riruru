@@ -34,11 +34,11 @@ function environment(renderer) {
 
 export function createStage(vrm, scene, renderer, camera, viewport, lite) {
   scene.environment = environment(renderer);
-  scene.environmentIntensity = 0.72;
-  const key = new THREE.DirectionalLight(0xfff4ef, 2.35);
+  scene.environmentIntensity = 0.45;
+  const key = new THREE.DirectionalLight(0xfff4ef, 1.35);
   key.position.set(-1.4, 2.4, 2.1);
-  const sky = new THREE.HemisphereLight(0xe3dceb, 0xa38a91, 1.05);
-  const rim = new THREE.DirectionalLight(0xffffff, 1.35);
+  const sky = new THREE.HemisphereLight(0xe3dceb, 0xa38a91, .65);
+  const rim = new THREE.DirectionalLight(0xffffff, .55);
   rim.position.set(1.1, 1.5, -.9);
   scene.add(key, sky, rim);
 
@@ -107,7 +107,7 @@ export function createStage(vrm, scene, renderer, camera, viewport, lite) {
       const [keyColor, skyColor, ground, rimColor, exposure] = lightStyles[currentLight] ?? lightStyles.studio;
       key.color.setHex(keyColor); sky.color.setHex(skyColor);
       sky.groundColor.setHex(ground); rim.color.setHex(rimColor);
-      renderer.toneMappingExposure = exposure;
+      renderer.toneMappingExposure = Math.min(.85, exposure * .8);
     }
     if (stage.background && lastBackground !== stage.background) {
       lastBackground = stage.background;

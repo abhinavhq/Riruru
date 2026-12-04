@@ -1,4 +1,4 @@
-import { MathUtils, Vector3 } from 'three';
+import { MathUtils, Vector3, Euler, Quaternion } from 'three';
 
 const aliases = {
   happiness: 'joy', happy: 'joy', excited: 'excitement', affectionate: 'affection',
@@ -22,6 +22,18 @@ export function createPerformance(vrm, presets, camera, canvas, armAngle) {
   let elapsed = 0, nextBlink = 1.7, nextGlance = 1, glance = 0, greetAt = -10;
   let walk = 0, sit = 0, gait = 0, stateOverride = null;
   let nextGesture = 3, gestureAt = -10, gestureSide = 1;
+  let gestureDuration = 3, gestureStrength = .08;
+  const ikPosition = new Vector3();
+  const ikTarget = new Vector3();
+  const ikEnd = new Vector3();
+  const ikFrom = new Vector3();
+  const ikTo = new Vector3();
+  const ikWorld = new Quaternion();
+  const ikParent = new Quaternion();
+  const ikDelta = new Quaternion();
+  const handPosition = new Vector3();
+  const hipPosition = new Vector3();
+  const pushOut = {left:0,right:0};
 
   canvas.addEventListener('pointermove', event => {
     if (event.buttons) return;
@@ -31,13 +43,45 @@ export function createPerformance(vrm, presets, camera, canvas, armAngle) {
   });
   canvas.addEventListener('pointerleave', () => { pointer.x = pointer.y = 0; });
 
+  const desiredEuler = new Euler();
+  const desiredRotation = new Quaternion();
+  let blend = 1;
   function rot(name, x, y, z) {
-    bone(name)?.rotation.set(x, y, z);
+    const node = bone(name);
+    if (!node) return;
+    desiredRotation.setFromEuler(desiredEuler.set(x,y,z));
+    node.quaternion.slerp(desiredRotation,blend);
+  }
+  function restHandOnThigh(side, amount) {
+    const upper = bone(side + 'UpperArm'), lower = bone(side + 'LowerArm');
+    const hand = bone(side + 'Hand'), thigh = bone(side + 'UpperLeg'), knee = bone(side + 'LowerLeg');
+    if (!upper || !lower || !hand || !thigh || !knee) return;
+    thigh.updateWorldMatrix(true, true);
+    thigh.getWorldPosition(ikTarget);
+    knee.getWorldPosition(ikPosition);
+    ikTarget.lerp(ikPosition,.68);
+    ikTarget.y += .085;
+    hand.getWorldPosition(ikEnd);
+    ikTarget.lerp(ikEnd,1-amount);
+    for (let iteration=0; iteration<5; iteration++) {
+      for (const joint of [lower,upper]) {
+        joint.updateWorldMatrix(true,true);
+        joint.getWorldPosition(ikPosition);
+        hand.getWorldPosition(ikEnd);
+        ikFrom.copy(ikEnd).sub(ikPosition).normalize();
+        ikTo.copy(ikTarget).sub(ikPosition).normalize();
+        ikDelta.setFromUnitVectors(ikFrom,ikTo);
+        joint.getWorldQuaternion(ikWorld);
+        joint.parent.getWorldQuaternion(ikParent).invert();
+        joint.quaternion.copy(ikParent.multiply(ikDelta).multiply(ikWorld));
+      }
+    }
   }
   function envelope(age, duration) {
     return age < 0 || age > duration ? 0 : Math.sin(Math.PI * age / duration) ** 2;
   }
   function pose(dt, stage, hud, speech) {
+    blend = 1 - Math.exp(-9 * dt);
     elapsed += dt;
     const name = aliases[stage.emotion] ?? stage.emotion;
     const [face, ...offsets] = presets[name] ?? presets.neutral;
@@ -90,10 +134,12 @@ export function createPerformance(vrm, presets, camera, canvas, armAngle) {
     if (elapsed > nextGesture) {
       gestureAt = elapsed;
       gestureSide *= -1;
+      gestureDuration = speaking ? 2.2 : 3;
+      gestureStrength = speaking ? .32 : .08;
       nextGesture = elapsed + (speaking ? 2.9 : 6.5) + Math.random() * 3;
     }
-    const gesture = envelope(elapsed - gestureAt, speaking ? 2.2 : 3)
-      * (speaking ? 0.43 : 0.08) * (1 - walk);
+    const gesture = envelope(elapsed - gestureAt, gestureDuration)
+      * gestureStrength * (1 - walk);
     for (const [side, sign] of [['left', 1], ['right', -1]]) {
       const swing = sign * Math.sin(gait) * walk;
       const knee = walk * Math.max(0, -sign * Math.cos(gait)) * 0.49;
@@ -102,10 +148,22 @@ export function createPerformance(vrm, presets, camera, canvas, armAngle) {
       rot(side + 'LowerLeg', direction * (1.46 * sit + knee), 0, 0);
       rot(side + 'Foot', direction * (-0.08 * sit - 0.36 * knee), 0, 0);
       rot(side + 'Shoulder', 0, 0, sign * direction * 0.009 * breath);
-      rot(side + 'UpperArm', direction * (0.32 * swing - 0.55 * sit - hand * 0.40),
-        -sign * direction * hand * 0.25, -sign * direction * (armAngle + sit * 0.13 - hand * 0.40));
-      rot(side + 'LowerArm', 0, -sign * direction * (0.11 + sit * 0.52 + hand * 0.92 + facial.happy * 0.09), 0);
+      const handNode = vrm.humanoid.getRawBoneNode(side + 'Hand');
+      const hipNode = vrm.humanoid.getRawBoneNode('hips');
+      handNode?.getWorldPosition(handPosition);
+      hipNode.getWorldPosition(hipPosition);
+      const relativeY = handPosition.y - hipPosition.y;
+      const inSkirt = relativeY > -.48 && relativeY < .12
+        && Math.hypot(handPosition.x-hipPosition.x,handPosition.z-hipPosition.z) < .25;
+      pushOut[side] = MathUtils.damp(pushOut[side],inSkirt ? .18 : 0,5,dt);
+      rot(side + 'UpperArm', direction * (0.24 * swing - 0.85 * sit - hand * 0.30),
+        -sign * direction * hand * 0.25, -sign * direction * (armAngle - .22 - pushOut[side] - sit * .18 - hand * .30));
+      rot(side + 'LowerArm', 0, -sign * direction * (0.175 + sit * 0.65 + hand * 0.72 + facial.happy * 0.09), 0);
       rot(side + 'Hand', hand * 0.18, sign * hand * 0.14, sign * (0.05 * sway + hand * 0.28));
+    }
+    if (sit > .2) {
+      restHandOnThigh('left',sit);
+      restHandOnThigh('right',sit);
     }
     for (const key of Object.keys(visemes)) {
       visemes[key] = MathUtils.damp(visemes[key], speech[key] ?? 0, 19, dt);

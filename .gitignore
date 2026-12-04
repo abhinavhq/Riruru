@@ -12,3 +12,10 @@ client/audio/
 __pycache__/
 .riruru/
 models/kokoro/
+
+client/models/riruru-imported-*.vrm
+
+client/models/riruru-composite.vrm
+
+# Local delivery archives include restricted model assets
+deliverables/

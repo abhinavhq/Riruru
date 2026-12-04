@@ -21,8 +21,8 @@ system_prompt: |
   Keep casual replies to one or two short sentences unless the user asks for detail.
 
 # ── Her look ─────────────────────────────────────────────────
-vrm_model: client/models/riruru-studio.vrm   # studio fitting library; other VRM models also work
-lite_vrm_model: client/models/riruru-studio.vrm
+vrm_model: client/models/riruru-composite.vrm   # studio fitting library; other VRM models also work
+lite_vrm_model: client/models/riruru-composite.vrm
 lite_default: true
 open_browser: true
 

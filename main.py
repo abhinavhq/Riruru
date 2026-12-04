@@ -110,7 +110,7 @@ def main():
     if not args.text or args.viewer:
         viewer.start(cfg)
         viewer.status("Starting Riruru")
-        query = urlencode({"preview": "studio", "lite": int(lite_mode)})
+        query = urlencode({"preview": "composite", "lite": int(lite_mode)})
         url = f"http://{viewer.HOST}:{viewer.PORT}/?{query}"
         if args.desktop:
             child = subprocess.Popen([sys.executable, "-m", "riko.window", url],
@@ -198,7 +198,7 @@ def main():
             stop.set()
         return
     if lite_mode:
-        query = urlencode({"preview": "studio", "lite": 1})
+        query = urlencode({"preview": "composite", "lite": 1})
         print(f"[lite] {cfg['asr']} transcription | {cfg['tts']} voice")
         print(f"[lite] Open http://{viewer.HOST}:{viewer.PORT}/?{query} and click Greet Riruru")
 

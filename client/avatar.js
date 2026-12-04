@@ -8,6 +8,8 @@ import { connectSpeech } from './studio/speech.js';
 import { setupCompanion } from './companion.js';
 
 const sources = {
+  composite: 'models/riruru-composite.vrm',
+  'model-1':'models/riruru-imported-1.vrm', 'model-2':'models/riruru-imported-2.vrm', 'model-3':'models/riruru-imported-3.vrm',
   studio: 'models/riruru-studio.vrm', 'silver-ginkgo': 'models/riruru-studio.vrm',
   'original-wine': 'models/riruru-studio.vrm', 'ginkgo-classic': 'models/riruru-silver-ginkgo.vrm',
   'wine-jacket': 'models/riruru-original-wine.vrm', riruru: 'models/riruru-nocturne.vrm', riko: 'models/riruru-nocturne.vrm'
@@ -28,6 +30,7 @@ export async function startAvatar() {
   renderer.xr.enabled = true;
   renderer.xr.setReferenceSpaceType('local-floor');
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
   const hud = setupHud(canvas);
   const loader = new GLTFLoader().register(parser => new VRMLoaderPlugin(parser));
   const url = sources[params.get('preview')] ?? 'avatar.vrm';
@@ -37,6 +40,24 @@ export async function startAvatar() {
   const vrm = gltf.userData.vrm;
   if (!vrm?.humanoid) throw Error('The configured avatar needs a VRM humanoid rig.');
   VRMUtils.rotateVRM0(vrm);
+  if (params.get('preview') === 'composite') {
+    vrm.scene.traverse(object => {
+      if (!object.isMesh) return;
+      if (/gothic/.test(object.name)) { object.geometry.computeVertexNormals(); object.geometry.normalizeNormals(); }
+      for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+        material.emissive?.setRGB(.005,.005,.005);
+        if (material.shadeColorFactor && /Body|SKIN|Skin|hada/.test(material.name)) material.shadeColorFactor.setRGB(.62,.52,.54);
+        if (material.rimLightingMixFactor !== undefined) material.rimLightingMixFactor = .15;
+        if (material.shadingShiftFactor !== undefined) material.shadingShiftFactor = -.05;
+        if (material.matcapFactor) material.matcapFactor.setRGB(.1,.1,.1);
+        if (/Body|Tops|Shoes/.test(material.name)) {
+          material.transparent = false;
+          material.opacity = 1;
+          material.depthWrite = true;
+        }
+      }
+    });
+  }
   const scene = new THREE.Scene();
   scene.add(vrm.scene);
   scene.updateMatrixWorld(true);
@@ -175,6 +196,48 @@ export async function startAvatar() {
     document.querySelector('#theme-color').addEventListener('input', e => studio.setStage({ background: e.target.value }));
     dispatchEvent(new CustomEvent('riruru:ready', { detail: api }));
   }
+  if (!isStudio) {
+    const dock = document.createElement('details');
+    dock.style.cssText = 'position:fixed;right:12px;top:65px;z-index:30;width:min(310px,80vw);max-height:75vh;overflow:auto;background:#241e29;padding:10px;border-radius:10px;color:white';
+    const summary = document.createElement('summary');summary.textContent='Companion tools';dock.append(summary);
+    document.body.append(dock);setupCompanion(dock);
+    const motionBar = document.createElement('div');
+    motionBar.style.cssText='position:fixed;bottom:18px;left:12px;z-index:40;display:flex;gap:6px;flex-wrap:wrap;max-width:85vw';
+    const change = update => { Object.assign(settings, update);stage.apply(settings); };
+    for (const [label, update] of [['Full body',{view:'full'}],['Face',{view:'portrait'}],['Idle',{motion:'idle'}],['Walk',{motion:'walk'}],['Sit',{motion:'sit'}]]) {
+      const button=document.createElement('button');button.textContent=label;
+      button.style.cssText='padding:8px;background:#342632;color:white;border:1px solid #ac748e;border-radius:6px';
+      button.onclick=()=>change(update);motionBar.append(button);
+    }
+    const rotate=document.createElement('button');rotate.textContent='360° rotation';
+    rotate.setAttribute('aria-pressed','false');
+    rotate.onclick=()=>{change({autoRotate:!settings.autoRotate});rotate.setAttribute('aria-pressed',String(settings.autoRotate));};
+    motionBar.append(rotate);document.body.append(motionBar);
+    window.RiruruStudio={
+      setStage:change,getStage:()=>({...settings}),
+      diagnostics:()=>({
+        frames:renderedFrames,
+        camera:camera.position.toArray(),
+        hips:vrm.humanoid.getRawBoneNode('hips').quaternion.toArray(),
+        leg:vrm.humanoid.getRawBoneNode('leftUpperLeg').quaternion.toArray(),
+        head:vrm.humanoid.getRawBoneNode('head').quaternion.toArray()
+      })
+    };
+  }
+  const chooser = document.createElement('select');
+  chooser.setAttribute('aria-label','Riruru avatar model');
+  chooser.style.cssText='position:fixed;z-index:100;top:10px;left:10px;max-width:230px;padding:8px;background:#281f2b;color:white;border:1px solid #ac748e;border-radius:8px';
+  for (const [id,label] of [['composite','Riruru · Crimson Orchid'],['model-1','Avatar 1 · Myxaq'],['model-2','Avatar 2 · 美兎'],['model-3','Avatar 3 · Worldian'],['studio','Customizable Riruru studio']]) chooser.add(new Option(label,id));
+  chooser.value=params.get('preview')||'model-1';
+  chooser.onchange=()=>{const url=new URL(location.href);url.searchParams.set('preview',chooser.value);location.href=url.href;};
+  document.body.append(chooser);
+  if (params.get('preview') === 'composite') {
+    const download=document.createElement('a');
+    download.href='models/riruru-composite.vrm';download.download='Riruru-Crimson-Orchid.vrm';
+    download.textContent='Download Riruru VRM';
+    download.style.cssText='position:fixed;top:48px;left:12px;z-index:100;color:#efbdd2;font:13px system-ui';
+    document.body.append(download);
+  }
   stage.apply(settings);
   const home = vrm.scene.position.clone();
   renderer.xr.addEventListener('sessionstart', () => {vrm.scene.position.set(0,0,-2);});
@@ -201,8 +264,13 @@ export async function startAvatar() {
   new ResizeObserver(resize).observe(viewport);
   loading.hidden = true;
   let previous = -1;
+  let nextFrame = 0;
   function animate(now) {
-    if ((!renderer.xr.isPresenting && document.hidden) || (lite && !renderer.xr.isPresenting && previous >= 0 && now - previous < 30)) return;
+    if (!renderer.xr.isPresenting && document.hidden) { previous=-1;nextFrame=0;return; }
+    if (lite && !renderer.xr.isPresenting) {
+      if (now < nextFrame) return;
+      nextFrame = Math.max(nextFrame + 1000/30, now);
+    }
     const dt = previous < 0 ? .016 : Math.min(.1, (now - previous) / 1000);
     previous = now;
     renderedFrames += 1;
