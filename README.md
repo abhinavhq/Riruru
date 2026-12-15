@@ -4,7 +4,13 @@
 
 Riruru combines a Python companion backend with a local browser character studio. Talk to her using **Hey Riruru**, type in companion tools, customize her appearance, and export the selected character as VRM or GLB.
 
+The **Emotion & Behavior Studio** adds simulated moods, personality controls, 55 supported expression blends, native Windows speech timing and opt-in awareness controls. See the [implementation report and limitations](docs/behavior-upgrade.md).
+
+The expanded **Cognitive & Emotion Studio** also includes fictional character preferences, personality profiles, approved memory categories, bounded character development and a validated conversational response protocol. Full transcript storage is now opt-in. See the [cognitive architecture report](docs/cognitive-upgrade.md).
+
 The project extends [Project Riko](https://github.com/rayenfeng/riko_project). Its existing voice loop, character identity and rig remain the foundation of this version.
+
+The [JOI, Mark LV and Riko feature audit](docs/reference-feature-audit.md) records what is implemented, what needs setup and the remaining differences.
 
 ![Riruru — Crimson Noir character studio](docs/riruru-crimson-face.png)
 
@@ -12,8 +18,9 @@ The project extends [Project Riko](https://github.com/rayenfeng/riko_project). I
 
 | Area | Included functionality |
 |---|---|
-| Conversation | Wake-word activation, follow-up conversation, typed chat, optional Enter or Ctrl+Space recording, configurable personality and persistent history |
+| Conversation | Wake-word activation, follow-up conversation, typed chat, optional Enter or Ctrl+Space recording, configurable personality and opt-in persistent history |
 | Speech | Local or cloud transcription; installed female Windows speech; configurable Edge, Cartesia, Fish Audio and GPT-SoVITS providers |
+| Voice timing | Optional local Kokoro speech with timed mouth cues; audio-driven mouth movement for other voices |
 | 3D character | Genuine rigged VRM 1.0 avatar, expression blending, blinking, eye contact, breathing, spring motion and audio-reactive mouth movement |
 | Customization | Five presets, nine hair cuts with independent fringes, nine facial sculpt controls, makeup, iris colors, clothing materials and accessories |
 | Character studio | Orbit/pan/zoom, five camera views, eight lighting palettes, graphics resolution controls, screenshot capture, fullscreen and automatic rotation |
@@ -22,6 +29,7 @@ The project extends [Project Riko](https://github.com/rayenfeng/riko_project). I
 | Personal tools | Notes, SQLite memory, timers, reminders, document reading, supported file operations, undo and morning briefings |
 | Windows tools | Supported app launchers, media shortcuts, volume/brightness settings, hardware readings and optional login startup |
 | Optional integrations | Gemini Live audio/search, local Ollama chat/vision/semantic memory, messaging, phone dashboard, floating desktop window and WebXR |
+| Privacy controls | Pause the microphone, keep transcript storage off by default, inspect and erase local data, and authorize camera or screen capture per session |
 
 Features that depend on a provider, installed application, sign-in session or device require that integration to be configured. Riruru handles supported commands; arbitrary autonomous computer operation is outside the current implementation. Song creation and singing commands are not included.
 
@@ -74,7 +82,9 @@ From the folder containing `main.py`:
 .\.venv\Scripts\python.exe main.py --lite
 ```
 
-The avatar page opens automatically at [the local studio](http://127.0.0.1:8080/?preview=studio&lite=1).
+The configured Riruru avatar opens automatically at [the local companion page](http://127.0.0.1:8080/?lite=1). The default is Crimson Orchid. Changing `vrm_model` in `character_config.yaml` changes the model loaded at startup; the page uses its VRM file and keeps speech, expression, motion, and companion controls connected.
+
+The Crimson Orchid file `client/models/riruru-composite.vrm` is present in this local workspace but is Git-ignored because its source models prohibit redistribution. A fresh clone opens the bundled studio VRM instead. To use Crimson Orchid on another PC, supply the model file there only if you have redistribution rights.
 
 1. Click **Greet Riruru** once to allow browser audio and wait for **Audio ready**.
 2. When the terminal shows **Waiting for "Hey Riruru"**, say **Hey Riruru**.
@@ -107,11 +117,16 @@ Prefix each command below with `.\.venv\Scripts\python.exe` or use `uv run`.
 
 Browser voice playback uses the browser's output device. `--speaker` selects the terminal playback fallback device. `--barge-in` enables spoken interruptions and is best used with headphones.
 
+For the transparent desktop companion with the current avatar and local Kokoro voice, run `main.py --lite --tts kokoro --desktop`. Drag its top bar to reposition it; pin, resize, pause the microphone, minimize or open the full studio from the bar. Double-click Riruru to wave. Closing the desktop window also stops the Python voice loop. See the [Mate reference inspection and desktop integration](docs/mate-desktop-integration.md) for the implemented features and limits.
+
 ## Customize the avatar
 
-**Crimson Noir** is the default on a fresh browser, with wine-red hair, blunt fringe, violet eyes and a black leather outfit. Previously saved looks restore automatically. Select Crimson Noir in the preset menu to change an older saved appearance.
+The current Crimson Orchid editor supports actual outfit, bob hairstyle and sneaker replacement, separate iris colors, wearable GLB import and customized VRM export. See [Studio 2.0 implementation and acceptance results](docs/orchid-studio-2-report.md). The older preset library described below remains in the classic editor.
 
-The five built-in presets are:
+
+**Crimson Orchid** is the default character, with wine-red hair, blunt fringe, violet eyes and a black leather outfit. Previously saved looks restore automatically. Use the Crimson Orchid studio for the current character and equipment.
+
+The separate classic studio has five built-in presets:
 
 - **Crimson Noir** — wine layers, blunt fringe, leather jacket and silver accessories.
 - **Gothic Automata** — silver bob, detachable blindfold, embroidered black dress and tall boots.
@@ -188,6 +203,8 @@ Preferences and integration state are stored under the ignored `.riruru` directo
 
 Local wake detection and Windows voice run on the PC. Cloud chat receives conversation text; cloud transcription receives recorded audio. Search/page-reading tools contact the requested services. Optional screen, camera, clipboard and remote-dashboard features require the operator to enable or share them. The phone pairing link grants access to supported companion commands, so keep it private.
 
+Open **Companion → Privacy and local data** to inspect and erase local conversations, memories, reminders, voice references and browser looks. Transcript storage is off by default, including in Gemini Live. Erasing local data does not remove copies already sent to a cloud provider. See the [privacy controls guide](docs/privacy-controls.md).
+
 ## Development and tests
 
 From the project root:
@@ -214,7 +231,7 @@ Optional real-browser integration check, from the project root with Edge install
 uv run --isolated --no-project --python 3.12 --with playwright python tools/verify_companion_browser.py
 ```
 
-The latest checked revision passed **34 Python tests, 8 studio tests, responsive UI checks at 442×760 and 1280×820, all five preset exports/reimports, PNG capture, and actual Windows speech with mouth movement**. The browser test uses an isolated server and a simulated waiting microphone. External API routes, messaging and system-changing actions are mocked in unit tests; physical devices and account-specific integrations need their own checks.
+The latest checked revision passed **90 Python tests and 11 studio JavaScript tests**. The headless Edge integration check exercised the configured 3D model, outfit changes, VRM export/reimport, PNG capture, Windows speech with mouth movement, expressions, privacy defaults and the floating desktop layout. It used an isolated server and a simulated waiting microphone. External API routes, messaging and system-changing actions are mocked in unit tests; physical devices and account-specific integrations need their own checks.
 
 ## Troubleshooting
 

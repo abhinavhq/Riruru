@@ -62,7 +62,7 @@ export const emotions = [
 export const stages = {
   view: ['full', 'upper', 'portrait', 'hair', 'accessories'],
   emotion: emotions,
-  motion: ['idle', 'walk', 'sit'],
+  motion: ['idle', 'walk', 'sit', 'dance', 'bow'],
   lighting: ['studio', 'moonlight', 'warm', 'neutral', 'sunset', 'neon', 'overcast', 'candlelight'],
   quality: ['low','medium','high','ultra'],
 };

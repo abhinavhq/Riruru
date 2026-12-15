@@ -18,7 +18,7 @@ from time import perf_counter
 from urllib.parse import urlencode
 
 from riko import companion, desktop, llm, memory, plugins, runtime
-from riko.config import load_config
+from riko.config import available_avatar, load_config
 
 
 def main():
@@ -105,17 +105,22 @@ def main():
     atexit.register(memory.start_session())
     if lite_mode:
         cfg["vrm_model"] = cfg.get("lite_vrm_model", cfg["vrm_model"])
+    cfg["vrm_model"] = available_avatar(cfg["vrm_model"])
     from riko import viewer
+    from riko.window import stop_when_closed
+    stop = Event()
+    ui_mode = args.viewer or args.desktop
 
-    if not args.text or args.viewer:
+    if not args.text or ui_mode:
         viewer.start(cfg)
         viewer.status("Starting Riruru")
-        query = urlencode({"preview": "composite", "lite": int(lite_mode)})
+        query = urlencode({"lite": int(lite_mode)})
         url = f"http://{viewer.HOST}:{viewer.PORT}/?{query}"
         if args.desktop:
             child = subprocess.Popen([sys.executable, "-m", "riko.window", url],
                                       creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
             atexit.register(lambda: child.terminate() if child.poll() is None else None)
+            stop_when_closed(child, stop, runtime.input_pending, runtime.interrupt)
         elif not args.no_browser and cfg.get("open_browser", True):
             webbrowser.open(url)
         print(f"[avatar] Riruru character studio: {url}")
@@ -128,10 +133,9 @@ def main():
         llm.check(cfg)
         from riko import viewer
 
-        stop = Event()
         Thread(target=memory.notify_loop, args=(viewer.notify, stop, cfg["check_ins"], cfg["watch_games"]), daemon=True).start()
         Thread(target=companion.monitor_loop, args=(viewer.notify, stop, cfg), daemon=True).start()
-        if args.viewer:
+        if ui_mode:
             viewer.status("Ready for typed chat")
             def terminal_input():
                 while not stop.is_set():
@@ -142,10 +146,12 @@ def main():
                     except ValueError as exc:
                         print(exc)
             Thread(target=terminal_input, daemon=True).start()
-        while True:
+        while not stop.is_set():
             try:
-                text = runtime.take() if args.viewer else input("You: ").strip()
-                if args.viewer and not text:
+                text = runtime.take() if ui_mode else input("You: ").strip()
+                if stop.is_set():
+                    return
+                if ui_mode and not text:
                     if stop.wait(.1):
                         return
                     continue
@@ -183,7 +189,6 @@ def main():
             desktop.start_mate()
         except (OSError, ValueError) as exc:
             print(f"[mate] {exc}")
-    stop = Event()
     Thread(target=memory.notify_loop, args=(viewer.notify, stop, cfg["check_ins"], cfg["watch_games"]), daemon=True).start()
     Thread(target=companion.monitor_loop, args=(viewer.notify, stop, cfg), daemon=True).start()
     if args.live:
@@ -191,24 +196,25 @@ def main():
         from riko.live import run
 
         try:
-            asyncio.run(run(cfg))
+            asyncio.run(run(cfg, stop=stop))
         except KeyboardInterrupt:
             print("\nBye!")
         finally:
             stop.set()
         return
     if lite_mode:
-        query = urlencode({"preview": "composite", "lite": 1})
         print(f"[lite] {cfg['asr']} transcription | {cfg['tts']} voice")
-        print(f"[lite] Open http://{viewer.HOST}:{viewer.PORT}/?{query} and click Greet Riruru")
+        print(f"[lite] Open http://{viewer.HOST}:{viewer.PORT}/?lite=1 and click Greet Riruru")
 
     awake = False
     interruption = None
-    while True:
+    while not stop.is_set():
         try:
             io_phase = "input"
             runtime.apply_devices(cfg)
             text = runtime.take()
+            if stop.is_set():
+                break
             if (runtime.muted.is_set() or runtime.media_audio.is_set()) and not text:
                 viewer.status("Microphone paused for video sound" if runtime.media_audio.is_set() else "Microphone paused")
                 stop.wait(.1)
@@ -220,6 +226,8 @@ def main():
                 if not awake:
                     viewer.status("Waiting for Hey Riruru", "neutral")
                     recording = asr.wait_for_wake_word(stop=runtime.input_pending)
+                    if stop.is_set():
+                        break
                     text = runtime.take()
                     awake = True
                 if recording is None and not text and not (runtime.muted.is_set() or runtime.media_audio.is_set()):
@@ -227,6 +235,8 @@ def main():
                     recording, interruption = interruption, None
                     if recording is None:
                         recording = asr.record_follow_up(stop=runtime.input_pending)
+                        if stop.is_set():
+                            break
                         text = runtime.take()
                     if recording is None and not text:
                         awake = False
@@ -234,9 +244,13 @@ def main():
             else:
                 viewer.status("Ready to listen")
                 recording = asr.record_hotkey(stop=runtime.input_pending) if args.hotkey else asr.record(stop=runtime.input_pending)
+                if stop.is_set():
+                    break
                 if recording is None:
                     continue
             stopped = perf_counter()
+            if stop.is_set():
+                break
             if not text:
                 if recording is None:
                     continue
@@ -295,6 +309,7 @@ def main():
                 sd.default.device[1 if io_phase == "output" else 0] = -1
                 print("[audio] Selected device failed. Falling back to the system default.")
             print(f"[error] {type(e).__name__}: {e}")
+    print("\n[desktop] Window closed; Riruru stopped.")
 
 
 if __name__ == "__main__":

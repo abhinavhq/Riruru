@@ -134,6 +134,13 @@ def speak(text, cfg, *, emotion="neutral", destination=None):
     destination = destination or VOICE_FILE
     destination.parent.mkdir(parents=True, exist_ok=True)
     sf.write(destination, data, sample_rate)
+    sidecar = Path(str(destination)+'.visemes.json')
+    cues = getattr(audio, 'visemes', [])
+    if cues:
+        import json
+        sidecar.write_text(json.dumps(cues), encoding='utf-8')
+    else:
+        sidecar.unlink(missing_ok=True)
     print(f"[tts] {cfg['tts']}: {len(data) / sample_rate:.1f}s of audio")
     return destination
 
@@ -142,6 +149,8 @@ def play_sentences(text, cfg, emotion, stop, play):
     """Synthesize one sentence ahead while the previous clip is playing."""
     from concurrent.futures import ThreadPoolExecutor
     from uuid import uuid4
+    if not text.strip() or stop.is_set():
+        return
     segments = iter(re.split(r'(?<=[.!?。！？])\s+(?=\S)', text.strip()))
     folder = VOICE_FILE.parent
     executor = ThreadPoolExecutor(max_workers=1)
@@ -170,10 +179,12 @@ def play_sentences(text, cfg, emotion, stop, play):
         executor.shutdown(wait=True, cancel_futures=True)
         for path in paths:
             path.unlink(missing_ok=True)
+            Path(str(path)+'.visemes.json').unlink(missing_ok=True)
 
 
 def _cloud_voice(text, cfg, emotion):
-    rate, _ = emotions.voice(emotion)
+    from riko.behavior import delivery
+    rate, _ = delivery(emotion, cfg)
     if cfg["tts"] == "cartesia":
         try:
             response = requests.post(
@@ -209,12 +220,21 @@ def _cloud_voice(text, cfg, emotion):
     raise RuntimeError("Edge returned no audio. Check the selected voice and connection.")
 
 
+class TimedAudio(bytes):
+    """Encoded audio with optional engine-produced articulation timestamps."""
+    def __new__(cls, data, visemes):
+        result = super().__new__(cls, data)
+        result.visemes = visemes
+        return result
+
+
 def _windows(text, emotion="neutral", cfg=None):
     """Render with the installed SAPI voice for speaker and avatar playback."""
     text = re.sub(r'https?://\S+', '', text)
     text = re.sub(r'[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200D]', '', text)
     text = ' '.join(text.split()) or "I'm here, senpai."
-    rate, pitch = emotions.voice(emotion)
+    from riko.behavior import delivery
+    rate, pitch = delivery(emotion, cfg or {})
     rate = max(-10, min(10, rate + (cfg or {}).get("voice_rate", 0)))
     pitch = max(-10, min(10, pitch + (cfg or {}).get("voice_pitch", 0)))
     script = r"""
@@ -223,6 +243,12 @@ $text = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:RIRURU_
 [Console]::Error.WriteLine('Initializing Windows speech')
 Add-Type -AssemblyName System.Speech
 $voice = New-Object System.Speech.Synthesis.SpeechSynthesizer
+$subscription = $null
+try {
+    $subscription = Register-ObjectEvent -InputObject $voice -EventName VisemeReached -SourceIdentifier RiruruViseme
+} catch {
+    [Console]::Error.WriteLine('Viseme timing unavailable; using audio-driven articulation')
+}
 [Console]::Error.WriteLine('Selecting installed voice')
 $femaleVoices = $voice.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Gender -eq 'Female' }
 $selected = $femaleVoices | Sort-Object @{Expression = { $_.VoiceInfo.Name -notlike '*ZIRA*' }} |
@@ -244,8 +270,15 @@ try {
     $voice.SetOutputToWaveFile($env:RIRURU_SPEECH_WAV)
     [Console]::Error.WriteLine('Rendering voice')
     $voice.SpeakSsml($styled)
+    $events = @(Get-Event -SourceIdentifier RiruruViseme -ErrorAction SilentlyContinue | ForEach-Object {
+        $v = $_.SourceEventArgs
+        @{id=[int]$v.Viseme; start=$v.AudioPosition.TotalSeconds; duration=$v.Duration.TotalSeconds}
+    })
+    [IO.File]::WriteAllText($env:RIRURU_SPEECH_CUES, (ConvertTo-Json -InputObject $events -Compress))
     [Console]::Error.WriteLine('Voice rendered')
 } finally {
+    Unregister-Event -SourceIdentifier RiruruViseme -ErrorAction SilentlyContinue
+    Remove-Event -SourceIdentifier RiruruViseme -ErrorAction SilentlyContinue
     $voice.Dispose()
 }
 """
@@ -255,6 +288,7 @@ try {
             **os.environ,
             "RIRURU_SPEECH_TEXT": base64.b64encode(text.encode("utf-8")).decode("ascii"),
             "RIRURU_SPEECH_WAV": str(wav),
+            "RIRURU_SPEECH_CUES": str(wav.with_suffix('.json')),
             "RIRURU_SPEECH_RATE": str(rate),
             "RIRURU_SPEECH_PITCH": str(pitch),
             "RIRURU_WINDOWS_VOICE": (cfg or {}).get("windows_voice", ""),
@@ -276,7 +310,19 @@ try {
                 diagnostic.seek(0)
                 error = diagnostic.read().decode("utf-8", "replace").strip()
                 raise RuntimeError(f"[tts] Windows speech failed: {error}")
-        return wav.read_bytes()
+        import json
+        mapping = ['closed','aa','aa','oh','ee','ih','ih','ou','oh','aa','oh','aa','aa','ou','ih','ih','oh','ih','ee','ih','aa','closed']
+        cues = []
+        try:
+            raw = json.loads(wav.with_suffix('.json').read_text(encoding='utf-8-sig'))
+            for event in raw:
+                index, start, duration = int(event['id']), float(event['start']), float(event['duration'])
+                if 0 <= index < len(mapping) and start >= 0 and duration > 0:
+                    cues.append({'name': mapping[index], 'start': start, 'end': start+duration})
+        except (OSError, ValueError, KeyError, TypeError):
+            cues = []
+        cues.sort(key=lambda cue: cue['start'])
+        return TimedAudio(wav.read_bytes(), cues)
 
 
 def _sovits(text, s):

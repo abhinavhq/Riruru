@@ -1,6 +1,17 @@
 """Locally saved voice profiles; credentials are never included."""
 import json
 from uuid import uuid4
+from functools import wraps
+from threading import RLock
+
+_lock = RLock()
+
+def synchronized(function):
+    @wraps(function)
+    def invoke(*args, **kwargs):
+        with _lock:
+            return function(*args, **kwargs)
+    return invoke
 from riko import runtime
 
 PROFILE_KEYS = {'tts', 'windows_voice', 'edge_voice', 'kokoro_voice', 'voice_rate', 'voice_pitch'}
@@ -10,6 +21,7 @@ def _path():
     return runtime.SETTINGS.parent / 'voice-profiles.json'
 
 
+@synchronized
 def read():
     path = _path()
     if not path.exists():
@@ -20,6 +32,7 @@ def read():
     return rows
 
 
+@synchronized
 def save(name, settings):
     if not isinstance(name, str) or not name.strip() or len(name) > 70:
         raise ValueError('Choose a profile name up to 70 characters.')
@@ -35,6 +48,7 @@ def save(name, settings):
     return entry
 
 
+@synchronized
 def delete(identifier):
     rows = read()
     remaining = [row for row in rows if row.get('id') != identifier]
@@ -43,6 +57,7 @@ def delete(identifier):
     _write(remaining)
 
 
+@synchronized
 def select(identifier):
     row = next((row for row in read() if row.get('id') == identifier), None)
     if not row:

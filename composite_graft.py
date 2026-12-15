@@ -5,7 +5,11 @@ from build_composite_riruru import world
 def graft(lib, donor, mesh_index, materials, name):
     source_node = next(i for i,n in enumerate(donor.doc['nodes']) if n.get('mesh')==mesh_index)
     skin = donor.doc['skins'][donor.doc['nodes'][source_node]['skin']]
-    source_humans = {b['node']:b['bone'] for b in donor.doc['extensions']['VRM']['humanoid']['humanBones']}
+    extensions=donor.doc['extensions']
+    if 'VRM' in extensions:
+        source_humans = {b['node']:b['bone'] for b in extensions['VRM']['humanoid']['humanBones']}
+    else:
+        source_humans = {value['node']:key for key,value in extensions['VRMC_vrm']['humanoid']['humanBones'].items()}
     target_humans = {b['bone']:b['node'] for b in lib.doc['extensions']['VRM']['humanoid']['humanBones']}
     joints = list(dict.fromkeys(target_humans.values()))
     extra_nodes = {}

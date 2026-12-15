@@ -27,6 +27,23 @@ class VoiceLibraryTests(unittest.TestCase):
                 tts.synthesize('Hello', {'tts': 'cartesia'})
         fallback.assert_not_called()
 
+    def test_concurrent_profile_saves_are_not_lost(self):
+        import tempfile
+        from pathlib import Path
+        from concurrent.futures import ThreadPoolExecutor
+        from riko import voice_profiles
+        with tempfile.TemporaryDirectory() as folder, patch.object(runtime, 'SETTINGS', Path(folder)/'settings.json'):
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                list(pool.map(lambda i:voice_profiles.save(str(i),{'tts':'windows'}),range(12)))
+            self.assertEqual(len(voice_profiles.read()),12)
+
+    def test_blank_speech_does_not_schedule_synthesis(self):
+        from threading import Event
+        from riko import tts
+        with patch.object(tts,'speak') as speak:
+            tts.play_sentences('  ',{},'neutral',Event(),lambda *args:None)
+        speak.assert_not_called()
+
     def test_profile_save_select_and_delete(self):
         import tempfile
         from pathlib import Path

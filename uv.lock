@@ -1199,8 +1199,8 @@ version = "0.6.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "espeakng-loader" },
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "numpy", version = "2.5.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' or python_full_version >= '3.14'" },
+    { name = "numpy", version = "2.5.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' and python_full_version < '3.14'" },
     { name = "onnxruntime" },
     { name = "phonemizer" },
 ]
@@ -2581,6 +2581,7 @@ dependencies = [
     { name = "numpy", version = "2.5.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "openai" },
     { name = "psutil" },
+    { name = "pydantic" },
     { name = "pypdf" },
     { name = "python-docx" },
     { name = "python-dotenv" },
@@ -2606,7 +2607,7 @@ desktop = [
     { name = "pywebview" },
 ]
 kokoro = [
-    { name = "kokoro-onnx" },
+    { name = "kokoro-onnx", marker = "python_full_version < '3.14'" },
 ]
 
 [package.metadata]
@@ -2616,12 +2617,13 @@ requires-dist = [
     { name = "edge-tts", marker = "extra == 'companion'" },
     { name = "faster-whisper" },
     { name = "google-genai", specifier = ">=3.7.0" },
-    { name = "kokoro-onnx", marker = "extra == 'kokoro'", specifier = ">=0.4.9" },
+    { name = "kokoro-onnx", marker = "python_full_version < '3.14' and extra == 'kokoro'", specifier = ">=0.4.9" },
     { name = "numpy" },
     { name = "openai" },
     { name = "opencv-contrib-python", marker = "extra == 'companion'" },
     { name = "psutil", specifier = ">=7.2.2" },
     { name = "pycaw", marker = "sys_platform == 'win32' and extra == 'companion'", specifier = ">=20260927" },
+    { name = "pydantic", specifier = ">=2.11,<3" },
     { name = "pypdf", specifier = ">=7.2.0" },
     { name = "python-docx", specifier = ">=1.2.0" },
     { name = "python-dotenv" },

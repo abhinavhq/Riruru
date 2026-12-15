@@ -6,11 +6,13 @@ import { createPerformance } from './studio/performance.js';
 import { createStage } from './studio/stage.js';
 import { connectSpeech } from './studio/speech.js';
 import { setupCompanion } from './companion.js';
+import { createBehavior, mountBehaviorStudio } from './behavior.js';
+import { mountDesktopCompanion } from './desktop-companion.js';
 
 const sources = {
   composite: 'models/riruru-composite.vrm',
   'model-1':'models/riruru-imported-1.vrm', 'model-2':'models/riruru-imported-2.vrm', 'model-3':'models/riruru-imported-3.vrm',
-  studio: 'models/riruru-studio.vrm', 'silver-ginkgo': 'models/riruru-studio.vrm',
+  studio: 'models/riruru-composite.vrm', 'classic-studio': 'models/riruru-studio.vrm', 'silver-ginkgo': 'models/riruru-studio.vrm',
   'original-wine': 'models/riruru-studio.vrm', 'ginkgo-classic': 'models/riruru-silver-ginkgo.vrm',
   'wine-jacket': 'models/riruru-original-wine.vrm', riruru: 'models/riruru-nocturne.vrm', riko: 'models/riruru-nocturne.vrm'
 };
@@ -40,7 +42,8 @@ export async function startAvatar() {
   const vrm = gltf.userData.vrm;
   if (!vrm?.humanoid) throw Error('The configured avatar needs a VRM humanoid rig.');
   VRMUtils.rotateVRM0(vrm);
-  if (params.get('preview') === 'composite') {
+  const isComposite = Boolean(gltf.parser.json.asset.extras?.riruruComposite);
+  if (isComposite) {
     vrm.scene.traverse(object => {
       if (!object.isMesh) return;
       if (/gothic/.test(object.name)) { object.geometry.computeVertexNormals(); object.geometry.normalizeNormals(); }
@@ -63,6 +66,7 @@ export async function startAvatar() {
   scene.updateMatrixWorld(true);
   const camera = new THREE.PerspectiveCamera(30, 1, .025, 40);
   const stage = createStage(vrm, scene, renderer, camera, viewport, lite);
+  window.addEventListener('riruru:thumbnail',event=>{renderer.render(scene,camera);event.detail(canvas.toDataURL('image/webp',.65));});
   window.addEventListener('riruru:screenshot',()=>{
     renderer.render(scene,camera);
     canvas.toBlob(blob=>{
@@ -74,7 +78,8 @@ export async function startAvatar() {
   });
   const isStudio = gltf.parser.json.asset.extras?.riruruStudioCatalog === 1;
   const armAngle = isStudio || /Nocturne|Silver Ginkgo/.test(vrm.meta.name) ? .81 : 1.30;
-  const performance = createPerformance(vrm, moods, camera, canvas, armAngle);
+  const behavior=createBehavior(vrm,moods);
+  const performance = createPerformance(vrm, moods, camera, canvas, armAngle,behavior);
   const speech = connectSpeech(document.querySelector('#voice'), document.querySelector('#start'), performance, hud);
   let settings = { view: 'full', emotion: 'auto', motion: 'idle', eyeContact: true, lighting: 'studio', background: '#24222b' };
   let fiber, studio, engine;
@@ -198,13 +203,15 @@ export async function startAvatar() {
   }
   if (!isStudio) {
     const dock = document.createElement('details');
+    dock.id = 'classic-companion-dock';
     dock.style.cssText = 'position:fixed;right:12px;top:65px;z-index:30;width:min(310px,80vw);max-height:75vh;overflow:auto;background:#241e29;padding:10px;border-radius:10px;color:white';
     const summary = document.createElement('summary');summary.textContent='Companion tools';dock.append(summary);
     document.body.append(dock);setupCompanion(dock);
     const motionBar = document.createElement('div');
+    motionBar.id = 'classic-motion-bar';
     motionBar.style.cssText='position:fixed;bottom:18px;left:12px;z-index:40;display:flex;gap:6px;flex-wrap:wrap;max-width:85vw';
     const change = update => { Object.assign(settings, update);stage.apply(settings); };
-    for (const [label, update] of [['Full body',{view:'full'}],['Face',{view:'portrait'}],['Idle',{motion:'idle'}],['Walk',{motion:'walk'}],['Sit',{motion:'sit'}]]) {
+    for (const [label, update] of [['Full body',{view:'full'}],['Face',{view:'portrait'}],['Idle',{motion:'idle'}],['Walk',{motion:'walk'}],['Sit',{motion:'sit'}],['Dance',{motion:'dance'}],['Bow',{motion:'bow'}]]) {
       const button=document.createElement('button');button.textContent=label;
       button.style.cssText='padding:8px;background:#342632;color:white;border:1px solid #ac748e;border-radius:6px';
       button.onclick=()=>change(update);motionBar.append(button);
@@ -213,10 +220,19 @@ export async function startAvatar() {
     rotate.setAttribute('aria-pressed','false');
     rotate.onclick=()=>{change({autoRotate:!settings.autoRotate});rotate.setAttribute('aria-pressed',String(settings.autoRotate));};
     motionBar.append(rotate);document.body.append(motionBar);
-    window.RiruruStudio={
+    const {mountOrchidStudio}=await import('./orchid-studio.js');
+    const orchid=isComposite
+      ? await mountOrchidStudio({gltf,buffer,vrm,stage,settings,performance,speech})
+      : {};
+    window.RiruruStudio={...orchid,getPreset:()=> 'crimson-orchid',
       setStage:change,getStage:()=>({...settings}),
       diagnostics:()=>({
         frames:renderedFrames,
+        visemes:Object.fromEntries(['aa','ee','ih','oh','ou'].map(name=>[name,vrm.expressionManager.getValue(name)])),
+        speaking:!document.querySelector('#voice').paused,
+        humanoidBones:Object.keys(vrm.humanoid.humanBones).length,
+        triangles:renderer.info.render.triangles,
+        audio:speech.diagnostics(),hidden:document.hidden,
         camera:camera.position.toArray(),
         hips:vrm.humanoid.getRawBoneNode('hips').quaternion.toArray(),
         leg:vrm.humanoid.getRawBoneNode('leftUpperLeg').quaternion.toArray(),
@@ -224,16 +240,44 @@ export async function startAvatar() {
       })
     };
   }
+  if(!isStudio){
+    let commandToken='';
+    addEventListener('riruru:hud',({detail})=>{
+      const command=detail.companion?.avatar;
+      if(!command)return;
+      const token=detail.companion.session+':'+command.revision;
+      if(token===commandToken)return;
+      commandToken=token;
+      const api=window.RiruruStudio;
+      try{
+        if(command.action==='stage')api.setStage(command.value);
+        else if(command.action==='color')api.setColor(command.slot,command.value);
+        else if(command.action==='equip')api.equip(command.slot,command.value);
+        else if(command.action==='accessory')api.accessorize(command.value,command.enabled);
+        else if(command.action==='preset'&&command.value==='crimson-orchid')api.reset();
+        else if(command.action==='collection'&&['gothic','formal'].includes(command.value))api.equip('outfit',command.value==='gothic'?'orchid':'formal');
+        else if(command.action!=='vision')throw Error('Choose an available Orchid asset in the studio.');
+      }catch(error){document.querySelector('#control-result').textContent=error.message;}
+    });
+    dispatchEvent(new CustomEvent('riruru:ready',{detail:window.RiruruStudio}));
+  }
+  window.RiruruBehavior={...behavior,performance:performance.diagnostics,stop:speech.stop,
+    morphs:()=>{const result=[];vrm.scene.traverse(o=>{if(o.morphTargetInfluences)result.push({name:o.name,weights:[...o.morphTargetInfluences]});});return result;},
+    inventory:()=>({expressions:behavior.supported,bones:Object.keys(vrm.humanoid.humanBones),
+      morphs:gltf.parser.json.meshes.flatMap(m=>m.extras?.targetNames||[]),animations:gltf.animations.map(a=>a.name),
+      springJoints:vrm.springBoneManager?.joints.size||0})};
+  mountBehaviorStudio(behavior,performance,speech,stage,value=>window.RiruruStudio.setStage(value));
   const chooser = document.createElement('select');
   chooser.setAttribute('aria-label','Riruru avatar model');
   chooser.style.cssText='position:fixed;z-index:100;top:10px;left:10px;max-width:230px;padding:8px;background:#281f2b;color:white;border:1px solid #ac748e;border-radius:8px';
-  for (const [id,label] of [['composite','Riruru · Crimson Orchid'],['model-1','Avatar 1 · Myxaq'],['model-2','Avatar 2 · 美兎'],['model-3','Avatar 3 · Worldian'],['studio','Customizable Riruru studio']]) chooser.add(new Option(label,id));
-  chooser.value=params.get('preview')||'model-1';
-  chooser.onchange=()=>{const url=new URL(location.href);url.searchParams.set('preview',chooser.value);location.href=url.href;};
+  for (const [id,label] of [['composite','Riruru · Crimson Orchid'],['model-1','Avatar 1 · Myxaq'],['model-2','Avatar 2 · 美兎'],['model-3','Avatar 3 · Worldian'],['studio','Crimson Orchid studio']]) chooser.add(new Option(label,id));
+  if (!params.has('preview')) chooser.add(new Option('Configured avatar','configured'));
+  chooser.value=params.get('preview')||'configured';
+  chooser.onchange=()=>{const url=new URL(location.href);if(chooser.value==='configured')url.searchParams.delete('preview');else url.searchParams.set('preview',chooser.value);location.href=url.href;};
   document.body.append(chooser);
-  if (params.get('preview') === 'composite') {
+  if (isComposite) {
     const download=document.createElement('a');
-    download.href='models/riruru-composite.vrm';download.download='Riruru-Crimson-Orchid.vrm';
+    download.href=params.has('preview')?'models/riruru-composite.vrm':'avatar.vrm';download.download='Riruru-Crimson-Orchid.vrm';
     download.textContent='Download Riruru VRM';
     download.style.cssText='position:fixed;top:48px;left:12px;z-index:100;color:#efbdd2;font:13px system-ui';
     document.body.append(download);
@@ -252,19 +296,17 @@ export async function startAvatar() {
     }
   });
   if (params.get('floating') === '1') {
-    const style = document.createElement('style');
-    style.textContent = '.floating-avatar body,.floating-avatar #viewport {background:transparent!important}.floating-avatar #studio-root{display:none}.floating-avatar #viewport{inset:0!important}#float-enable{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:20;padding:9px;cursor:pointer}';
-    document.head.append(style);document.documentElement.classList.add('floating-avatar');
-    const enable = document.createElement('button');
-    enable.id = 'float-enable';enable.textContent = 'Enable voice · double-click to customize';
-    enable.onclick = () => document.querySelector('#start').click();
-    enable.ondblclick = () => {document.documentElement.classList.remove('floating-avatar');enable.remove();};
-    document.body.append(enable);
+    stage.setDesktop(true);
+    mountDesktopCompanion();
+    document.querySelector('a[download="Riruru-Crimson-Orchid.vrm"]')?.remove();
+    resize();
+    stage.frame();
   }
   new ResizeObserver(resize).observe(viewport);
   loading.hidden = true;
   let previous = -1;
   let nextFrame = 0;
+  let performanceSeconds=0, performanceFrames=0, performanceScale=1;
   function animate(now) {
     if (!renderer.xr.isPresenting && document.hidden) { previous=-1;nextFrame=0;return; }
     if (lite && !renderer.xr.isPresenting) {
@@ -273,6 +315,15 @@ export async function startAvatar() {
     }
     const dt = previous < 0 ? .016 : Math.min(.1, (now - previous) / 1000);
     previous = now;
+    if(lite && !document.hidden && !renderer.xr.isPresenting){
+      performanceSeconds+=dt;performanceFrames++;
+      if(performanceSeconds>=4){
+        const fps=performanceFrames/performanceSeconds;
+        performanceScale=fps<23?Math.max(.55,performanceScale-.1):fps>28?Math.min(1,performanceScale+.05):performanceScale;
+        stage.setPerformanceScale(performanceScale);
+        performanceSeconds=0;performanceFrames=0;
+      }
+    }
     renderedFrames += 1;
     const sound = speech.sample();
     performance.pose(dt, settings, hud, sound);

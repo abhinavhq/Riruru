@@ -1,7 +1,7 @@
 // The Python companion supplies the audio. Analyser bands also work with externally driven visemes.
 export function connectSpeech(voice, button, performance, hud) {
   let context, analyser, samples, spectrum;
-  let polling = false, lastPeak = 0.05, external = null, letters = [];
+  let polling = false, lastPeak = 0.05, external = null, timings = [], currentId=null, cancelledId=null, stopRevision=0;
   let liveEnd = 0, liveReset, liveNodes = [];
   const pageId = crypto.randomUUID();
   const quiet = { level: 0, aa: 0, ee: 0, ih: 0, oh: 0, ou: 0 };
@@ -10,10 +10,12 @@ export function connectSpeech(voice, button, performance, hud) {
   }
   async function poll() {
     let nextDelay = 250;
+    const revision=stopRevision;
     try {
       const response = await fetch('/next', { cache: 'no-store', headers:{'X-Riruru-Audio-Owner':pageId} });
       if (!response.ok) throw new Error('Audio server unavailable');
-      const { audio, id, text, live, liveReset: reset, streaming, owner } = await response.json();
+      const { audio, id, visemes: cues, live, liveReset: reset, streaming, owner } = await response.json();
+      if(revision!==stopRevision){if(audio)await report(id,'failed');setTimeout(poll,nextDelay);return;}
       if (owner === false) {
         button.textContent = 'Click to use audio here';
         setTimeout(poll, 1000);
@@ -35,8 +37,9 @@ export function connectSpeech(voice, button, performance, hud) {
         node.start(liveEnd); liveEnd += buffer.duration;
         node.onended = () => {liveNodes = liveNodes.filter(x => x !== node);node.disconnect();};
       }
-      if (audio) {
-        letters = [...(text || '').normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/g, '')];
+      if (audio && id!==cancelledId) {
+        currentId=id;
+        timings=Array.isArray(cues)?cues.filter(c=>Number.isFinite(c.start)&&Number.isFinite(c.end)&&c.start>=0&&c.end>c.start&&['aa','ee','ih','oh','ou','closed'].includes(c.name)):[];
         voice.onended = () => report(id, 'finished');
         voice.onerror = () => report(id, 'failed');
         voice.src = audio;
@@ -84,18 +87,17 @@ export function connectSpeech(voice, button, performance, hud) {
     let power = 0;
     for (const s of samples) power += s * s;
     const level = Math.sqrt(power / samples.length);
+    // Silence is authoritative, even inside a long decoded speech file.
+    if(level<.008)return quiet;
     lastPeak = Math.max(0.05, lastPeak * 0.995, level);
     const open = Math.min(1, level / lastPeak);
     analyser.getByteFrequencyData(spectrum);
     const energy = hz => spectrum[Math.round(hz * analyser.fftSize / context.sampleRate)] / 255;
     const round = Math.max(0, Math.min(1, 0.5 + energy(450) - energy(1800)));
-    const letter = letters.length && Number.isFinite(voice.duration)
-      ? letters[Math.min(letters.length - 1, Math.floor(voice.currentTime / voice.duration * letters.length))] : '';
-    const vowel = { a:'aa', e:'ee', i:'ih', o:'oh', u:'ou', y:'ih', α:'aa', ε:'ee', ι:'ih', ο:'oh', υ:'ou',
-      а:'aa', е:'ee', и:'ih', о:'oh', у:'ou', ы:'ih', э:'ee', я:'aa', ю:'ou' }[letter];
-    // Fuse estimated articulation with actual audio energy. Unknown scripts use audio alone.
-    if (vowel) return { ...quiet, level, [vowel]: open * .78 };
-    if (/[mbpмбп]/.test(letter)) return { ...quiet, level };
+    const cue=timings.find(c=>voice.currentTime>=c.start&&voice.currentTime<c.end);
+    if(cue)return cue.name==='closed'?{...quiet,level}:{...quiet,level,[cue.name]:open*.78};
+    // No provider timestamps: language-independent audio envelope/formant proxy.
+    // This is approximate articulation, never claimed to be forced alignment.
     return { level, aa: open * (0.71 - round * 0.43), ee: open * (1 - round) * 0.32,
       ih: open * energy(2200) * 0.12, oh: open * round * 0.42, ou: open * round * 0.12 };
   }
@@ -108,8 +110,19 @@ export function connectSpeech(voice, button, performance, hud) {
     }
     external.level ||= Math.max(...Object.values(external));
   }
-  return { sample, lipSync, diagnostics: () => ({
+  function stop(){
+    stopRevision++;
+    performance.interrupt();
+    cancelledId=currentId;external=null;timings=[];
+    voice.pause();
+    for(const node of liveNodes){try{node.stop();}catch{}}
+    liveNodes=[];liveEnd=0;
+  }
+  addEventListener('riruru:interrupt',stop);
+  voice.addEventListener('pause',()=>{external=null;});
+  return { sample, lipSync,stop, diagnostics: () => ({
     context: context?.state, paused: voice.paused, time: voice.currentTime,
-    duration: Number.isFinite(voice.duration) ? voice.duration : null, amplitude: sample().level
+    duration: Number.isFinite(voice.duration) ? voice.duration : null, amplitude: sample().level,
+    mode:timings.length?'provider-timestamps':'audio-envelope-formant-fallback',queuedLive:liveNodes.length
   }) };
 }

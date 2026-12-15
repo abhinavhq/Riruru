@@ -138,14 +138,13 @@ def research(mode, question, cfg, summarize):
     from riko.viewer import status
     status("Searching verified sources")
     if os.getenv("GEMINI_API_KEY") and cfg.get("grounded_search", True):
-        from google import genai
+        from riko import llm
         from google.genai import types
         try:
-            with genai.Client(api_key=os.environ["GEMINI_API_KEY"], http_options={"timeout": 12000}) as client:
-                response = client.models.generate_content(
-                    model=cfg.get("gemini_search_model", "gemini-2.5-flash"),
-                    contents=f"{mode}: {question}. Use current search evidence. Answer in two short spoken sentences.",
-                    config=types.GenerateContentConfig(tools=[types.Tool(google_search=types.GoogleSearch())]))
+            response = llm.gemini_generate(
+                cfg.get("gemini_search_models", [cfg.get("gemini_search_model", "gemini-2.5-flash")]),
+                f"{mode}: {question}. Use current search evidence. Answer in two short spoken sentences.",
+                types.GenerateContentConfig(tools=[types.Tool(google_search=types.GoogleSearch())]))
             for candidate in response.candidates or []:
                 grounding = candidate.grounding_metadata
                 for chunk in grounding.grounding_chunks if grounding else []:
@@ -241,7 +240,12 @@ def reply(text, cfg, summarize):
     match = re.fullmatch(r"ask document (.+)", command, re.I)
     if match:
         return summarize("Question: " + match[1] + "\nDocument:\n" + _document) if _document else "Load a document first, senpai."
-    match = re.fullmatch(r"(?:switch|change) (?:to )?(gothic automata|crimson noir|midnight elegance|soft cherry|cyber noir)(?: (?:outfit|preset))?", lower)
+    match = re.fullmatch(r"(?:change|set) (?:your |the )?(hair|eyes) (?:color )?to (wine red|silver white|black|violet|purple|emerald green|blue)", lower)
+    if match:
+        colors={"wine red":"#852940","silver white":"#e3dfe8","black":"#18151e","violet":"#9270c4","purple":"#9270c4","emerald green":"#24936e","blue":"#3366ee"}
+        runtime.avatar("color",slot=match[1],value=colors[match[2]])
+        return "Updating the selected color, senpai."
+    match = re.fullmatch(r"(?:switch|change) (?:to )?(crimson orchid|gothic automata|crimson noir|midnight elegance|soft cherry|cyber noir)(?: (?:outfit|preset))?", lower)
     if match:
         runtime.avatar("preset", value=match[1].replace(" ", "-"))
         return f"Switching the avatar to {match[1]}, senpai."

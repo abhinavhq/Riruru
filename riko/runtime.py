@@ -24,6 +24,7 @@ _avatar = None
 _revision = 0
 _session = uuid4().hex
 _allowed = {
+    "behavior", "cognitive",
     "assistant_name", "user_name", "personality", "edge_voice", "voice_adapt", "reference_id", "reference_text", "speech_language", "reference_language", "pronunciations", "eleven_voice", "windows_voice", "kokoro_voice", "asr_language",
     "mic_name", "speaker_name", "check_ins", "watch_games", "morning_briefing",
     "home_city", "open_browser", "voice_rate", "voice_pitch", "native_reminders", "tts", "gemini_voice", "semantic_memory", "clipboard_watch",
@@ -48,7 +49,13 @@ def validate(values):
         raise ValueError("Unsupported settings.")
     result = {}
     for key, value in values.items():
-        if key in {"voice_adapt", "check_ins", "watch_games", "morning_briefing", "open_browser", "native_reminders", "semantic_memory", "clipboard_watch"}:
+        if key == 'cognitive':
+            from riko.cognitive import options
+            value = options(value)
+        elif key == 'behavior':
+            from riko.behavior import options
+            value = options(value)
+        elif key in {"voice_adapt", "check_ins", "watch_games", "morning_briefing", "open_browser", "native_reminders", "semantic_memory", "clipboard_watch"}:
             if not isinstance(value, bool):
                 raise ValueError(key + " must be true or false.")
         elif key == "pronunciations":
@@ -90,6 +97,10 @@ def configure(cfg):
         _session = uuid4().hex
         _avatar = None
         _revision = 0
+    from riko import behavior
+    behavior.configure(cfg)
+    from riko import cognitive
+    cognitive.configure()
 
 
 def settings(values):
@@ -136,6 +147,13 @@ def message(role, text):
         del _messages[:-100]
 
 
+def clear_private_session():
+    """Discard conversation and clipboard text held in this process."""
+    with _lock:
+        _messages.clear()
+        _clipboard.update(revision=_clipboard['revision'] + 1, text='')
+
+
 def microphone_level(level):
     global _mic_level
     _mic_level = max(0, min(1, float(level) * 6))
@@ -160,8 +178,14 @@ def avatar(action, **args):
 
 
 def snapshot():
+    from riko import behavior
+    from riko import cognitive
+    from riko import senses
     with _lock:
         return {
+            "behavior": behavior.snapshot(_cfg),
+            "cognitive": cognitive.snapshot(),
+            "senses": senses.snapshot(),
             "messages": list(_messages), "avatar": _avatar,
             "session": _session,
             "settings": {k: _cfg[k] for k in _allowed if k in _cfg},

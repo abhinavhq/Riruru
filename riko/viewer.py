@@ -21,6 +21,7 @@ from uuid import uuid4
 import sounddevice as sd
 import soundfile as sf
 
+from pathlib import Path
 from riko import emotions, runtime
 from riko.config import ROOT
 
@@ -89,6 +90,10 @@ def status(value, emotion=None):
         _status = value
         if emotion is not None:
             _emotion = emotions.avatar(emotion)
+    from riko import cognitive
+    lower=value.casefold()
+    state='listening' if 'listen' in lower else 'speaking' if 'speaking' in lower else 'thinking' if 'thinking' in lower else 'resting' if 'paused' in lower else 'idle'
+    cognitive.state(state)
 
 
 class _Handler(SimpleHTTPRequestHandler):
@@ -111,9 +116,16 @@ class _Handler(SimpleHTTPRequestHandler):
                          "notification": _notification, "voiceStop": _voice_stop,
                          "companion": runtime.snapshot()}
             return self._send(json.dumps(state).encode(), "application/json")
-        if self.path in {"/api/state", "/api/memory", "/api/devices", "/api/hardware", "/api/remote", "/api/voices", "/api/edge-voices", "/api/kokoro-voices", "/api/voice-profiles"}:
+        if self.path in {"/api/state", "/api/memory", "/api/privacy", "/api/devices", "/api/hardware", "/api/remote", "/api/voices", "/api/edge-voices", "/api/kokoro-voices", "/api/voice-profiles",'/api/cognitive'}:
             try:
-                if self.path == "/api/kokoro-voices":
+                if self.path == '/api/privacy':
+                    from riko import privacy
+                    data = privacy.status()
+                elif self.path == '/api/cognitive':
+                    from riko import cognitive
+                    data={'current':cognitive.snapshot(),'settings':cognitive.options(runtime.snapshot()['settings'].get('cognitive')),
+                          'memories':cognitive.memories(),'profiles':cognitive.profiles(),'development':cognitive.development('history',{})}
+                elif self.path == "/api/kokoro-voices":
                     from riko.voice_kokoro import voices
                     data = voices()
                 elif self.path == "/api/voice-profiles":
@@ -154,7 +166,7 @@ class _Handler(SimpleHTTPRequestHandler):
             _page_last_seen = time.monotonic()
             if _clip and _clip["state"] == "queued":
                 _clip["state"] = "claimed"
-                payload = {"audio": _clip["url"], "id": _clip["id"], "text": _clip.get("text", "")}
+                payload = {"audio": _clip["url"], "id": _clip["id"], "text": _clip.get("text", ""), 'visemes': _clip.get('visemes', [])}
                 _audio_ready.notify_all()
             if runtime.snapshot()["mode"] == "live":
                 payload.update(live=list(_live_audio), liveReset=_live_reset, streaming=True)
@@ -214,8 +226,36 @@ class _Handler(SimpleHTTPRequestHandler):
                     data = {"queued": True}
                 elif self.path == "/api/settings":
                     data = runtime.settings(body)
+                elif self.path == '/api/privacy/erase':
+                    from riko import privacy
+                    data = privacy.erase(body.get('category'))
+                elif self.path == '/api/capture':
+                    from riko import senses
+                    data=senses.capture(body)
+                elif self.path.startswith('/api/cognitive/'):
+                    from riko import cognitive
+                    cfg=runtime.snapshot()['settings']
+                    if self.path=='/api/cognitive/memory/save':data={'id':cognitive.save_memory(body)}
+                    elif self.path=='/api/cognitive/memory/delete':data={'deleted':cognitive.delete_memory(body.get('id'))}
+                    elif self.path=='/api/cognitive/profile':data=cognitive.profile(body.get('action'),body.get('name'),cfg)
+                    elif self.path=='/api/cognitive/development':data=cognitive.development(body.get('action'),cfg,body.get('trait'),body.get('direction',1))
+                    else:raise ValueError('Unknown cognitive action.')
+                elif self.path == '/api/behavior-memory/clear':
+                    from riko import behavior
+                    behavior.clear_memory()
+                    data = {'cleared': True}
+                elif self.path == '/api/behavior-presence':
+                    from riko import behavior
+                    from riko import senses
+                    senses.require(body.get('capture'),{'presence'})
+                    data = behavior.presence(body.get('image'))
+                elif self.path == '/api/behavior-memory/correct':
+                    from riko import behavior
+                    behavior.correct_memory(body.get('index'), body.get('name'))
+                    data = {'corrected': True}
                 elif self.path == "/api/interrupt":
                     runtime.interrupt.set()
+                    status('Listening')
                     data = {"interrupted": True}
                 elif self.path == "/api/audio-claim":
                     owner = body.get("id")
@@ -265,8 +305,11 @@ class _Handler(SimpleHTTPRequestHandler):
                 if not isinstance(body, dict) or not isinstance(body.get("task"), str):
                     raise ValueError("Invalid vision input.")
                 from riko import vision
+                from riko import senses
+                senses.require(body.get('capture'),{'camera','screen','image'})
 
                 result = vision.analyze(body.get("image"), body["task"])
+                senses.require(body.get('capture'),{'camera','screen','image'})
                 runtime.message("vision", result)
                 if body.get("speak") is True:
                     runtime.announce(result)
@@ -323,15 +366,21 @@ def _handoff_preview():
 
 def serve_studio():
     """Run just the editor in the foreground, without initializing voice or AI services."""
+    import webbrowser
+    from riko.config import available_avatar, load_config
+    cfg = {**load_config(), **runtime.load()}
+    model = available_avatar(cfg.get("vrm_model", "client/models/riruru-composite.vrm"))
     try:
-        server = _server("client/models/riruru-studio.vrm")
+        server = _server(model)
     except OSError:
-        sys.exit(f"[studio] Port {PORT} is in use. If Riruru is running, open http://{HOST}:{PORT}/?preview=studio&lite=1")
+        sys.exit(f"[studio] Port {PORT} is in use. If Riruru is running, open http://{HOST}:{PORT}/?lite=1")
     with server:
         server.preview_token = uuid4().hex
         status("Studio preview")
         runtime.configure({"runtime_mode": "studio"})
-        print(f"[studio] http://{HOST}:{PORT}/?preview=studio&lite=1  (Ctrl+C to stop)", flush=True)
+        url = f"http://{HOST}:{PORT}/?lite=1"
+        print(f"[studio] {url}  (Ctrl+C to stop)", flush=True)
+        webbrowser.open(url)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
@@ -377,6 +426,11 @@ def play(wav_path, interrupt=None):
     if time.monotonic() - _page_last_seen < 5:
         token = uuid4().hex
         clip = {"id": token, "url": f"audio/{wav_path.name}?v={token}", "state": "queued", "text": _transcript}
+        try:
+            cues = json.loads(Path(str(wav_path)+'.visemes.json').read_text(encoding='utf-8'))
+            clip['visemes'] = cues if isinstance(cues, list) else []
+        except (OSError, ValueError):
+            pass
         with _audio_ready:
             _clip = clip
         try:

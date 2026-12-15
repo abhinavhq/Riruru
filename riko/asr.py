@@ -286,6 +286,8 @@ def transcribe(wav_bytes, cfg):
     else:
         segments, _ = _whisper.transcribe(io.BytesIO(wav_bytes), beam_size=1)
         text = "".join(s.text for s in segments)  # each segment already starts with a space
+    from riko.behavior import analyze_audio
+    analyze_audio(wav_bytes, cfg, text)
     return text.strip()
 
 

@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from functools import partial
 from http.server import ThreadingHTTPServer
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from riko import background, companion, files, llm, memory, messaging, plugins, runtime, system_settings, tasks, viewer, web
 
@@ -162,6 +162,43 @@ class FeatureTests(unittest.TestCase):
             self.assertEqual(llm._complete(cfg, []), "hello")
             self.assertEqual([call.kwargs["model"] for call in create.call_args_list], ["first", "second", "second"])
 
+    def test_gemini_text_fallback_prefers_measured_fast_model(self):
+        from google import genai
+        with patch.object(llm, '_cooldown', {}), \
+                patch.object(llm, '_latency', {('gemini', 'slow'): 4.0, ('gemini', 'fast'): 1.0}), \
+                patch.object(genai, 'Client') as client:
+            client.return_value.models.generate_content.return_value.text = 'Ready'
+            answer = llm._gemini_complete({'gemini_text_models': ['slow', 'fast']},
+                                           [{'role': 'user', 'content': 'Hi'}])
+            self.assertEqual(answer, 'Ready')
+            self.assertEqual(client.return_value.models.generate_content.call_args.kwargs['model'], 'fast')
+            client.return_value.close.assert_called_once()
+
+    def test_gemini_text_fallback_cools_unavailable_model(self):
+        from google import genai
+        from google.genai.errors import APIError
+        fallback = SimpleNamespace(text='Fallback ready')
+        with patch.object(llm, '_cooldown', {}) as cooldown, patch.object(llm, '_latency', {}), \
+                patch.object(genai, 'Client') as client:
+            create = client.return_value.models.generate_content
+            create.side_effect = [APIError(503, {'error': {'message': 'unavailable'}}), fallback, fallback]
+            models = ['unavailable', 'fallback']
+            self.assertEqual(llm.gemini_generate(models, 'Hi', None).text, 'Fallback ready')
+            self.assertGreater(cooldown[('gemini', 'unavailable')], llm.monotonic() + 1700)
+            self.assertEqual(llm.gemini_generate(models, 'Again', None).text, 'Fallback ready')
+            self.assertEqual([call.kwargs['model'] for call in create.call_args_list],
+                             ['unavailable', 'fallback', 'fallback'])
+
+    def test_grounded_research_uses_shared_gemini_fallback(self):
+        answer = SimpleNamespace(text='Grounded answer', candidates=[])
+        with patch.dict(os.environ, {'GEMINI_API_KEY':'test-only'}), \
+                patch.object(llm, 'gemini_generate', return_value=answer) as generate, \
+                patch.object(viewer, 'status'):
+            result = companion.research('research', 'Riruru',
+                                        {'gemini_search_models':['primary','fallback']}, lambda text: text)
+        self.assertEqual(result, 'Grounded answer')
+        self.assertEqual(generate.call_args.args[0], ['primary','fallback'])
+
     @unittest.skipUnless(os.name == "nt", "Windows scheduled tasks")
     def test_native_reminder_registration_only_invokes_the_task_scheduler(self):
         with patch.object(background, "ROOT", self.root), patch.object(background.subprocess, "run") as run:
@@ -189,7 +226,13 @@ class FeatureTests(unittest.TestCase):
             finally:
                 remote.stop()
 
-    def test_main_lite_launch_opens_the_connected_gothic_studio(self):
+    def test_orchid_color_command_reaches_avatar_controller(self):
+        with patch.object(runtime, "avatar") as avatar:
+            result=companion.reply("change your eyes to emerald green", {}, lambda text:text)
+            self.assertIn("color", result)
+            avatar.assert_called_once_with("color", slot="eyes", value="#24936e")
+
+    def test_main_lite_launch_opens_the_connected_orchid_studio(self):
         import main as entry
         from riko import asr, tts
         with patch("sys.argv", ["main.py", "--lite"]), patch.object(entry.Thread, "start"), \
@@ -199,9 +242,87 @@ class FeatureTests(unittest.TestCase):
                 patch.object(tts, "check"), patch.object(viewer, "start") as start, \
                 patch.object(entry.webbrowser, "open") as open_browser:
             entry.main()
-            self.assertEqual(start.call_args.args[0]["vrm_model"], "client/models/riruru-studio.vrm")
-            self.assertIn("preview=studio", open_browser.call_args.args[0])
+            self.assertEqual(start.call_args.args[0]["vrm_model"], "client/models/riruru-composite.vrm")
+            self.assertEqual(open_browser.call_args.args[0], "http://127.0.0.1:8080/?lite=1")
             self.assertEqual(runtime.snapshot()["mode"], "voice")
+
+    def test_main_uses_configured_avatar_instead_of_forcing_composite_preview(self):
+        import main as entry
+        from riko import asr, tts
+        cfg = entry.load_config()
+        cfg['lite_vrm_model'] = 'client/models/riko.vrm'
+        with patch("sys.argv", ["main.py", "--lite"]), patch.object(entry.Thread, "start"), \
+                patch.object(entry, "load_config", return_value=cfg), \
+                patch.object(entry.runtime, "load", return_value={}), patch.object(entry.runtime, "apply_devices"), \
+                patch.object(entry.plugins, "discover"), patch.object(entry.llm, "check"), \
+                patch.object(asr, "check"), patch.object(asr, "wait_for_wake_word", side_effect=EOFError), \
+                patch.object(tts, "check"), patch.object(viewer, "start") as start, \
+                patch.object(entry.webbrowser, "open") as open_browser:
+            entry.main()
+        self.assertEqual(start.call_args.args[0]['vrm_model'], 'client/models/riko.vrm')
+        self.assertNotIn('preview=', open_browser.call_args.args[0])
+
+    def test_local_only_composite_has_bundled_startup_fallback(self):
+        from riko import config
+        fallback = self.root / 'client/models/riruru-studio.vrm'
+        fallback.parent.mkdir(parents=True)
+        fallback.write_bytes(b'vrm')
+        with patch.object(config, 'ROOT', self.root):
+            self.assertEqual(config.available_avatar('client/models/riruru-composite.vrm'),
+                             'client/models/riruru-studio.vrm')
+            self.assertEqual(config.available_avatar('client/models/missing.vrm'),
+                             'client/models/missing.vrm')
+
+    def test_studio_opens_configured_avatar_automatically(self):
+        from unittest.mock import MagicMock
+        server = MagicMock()
+        server.serve_forever.side_effect = KeyboardInterrupt
+        with patch.object(viewer, '_server', return_value=server) as make_server, \
+                patch('riko.config.load_config', return_value={'vrm_model':'client/models/riruru-composite.vrm'}), \
+                patch.object(runtime, 'load', return_value={}), patch.object(runtime, 'configure'), \
+                patch('webbrowser.open') as open_browser:
+            viewer.serve_studio()
+        make_server.assert_called_once_with('client/models/riruru-composite.vrm')
+        open_browser.assert_called_once_with('http://127.0.0.1:8080/?lite=1')
+
+    def test_desktop_close_exits_voice_loop(self):
+        import main as entry
+        from riko import asr, tts
+        def close_window(child, stop, pending, interrupt):
+            stop.set()
+            pending.set()
+            interrupt.set()
+        with patch("sys.argv", ["main.py", "--lite", "--desktop"]), \
+                patch.object(entry.Thread, "start"), patch.object(entry.runtime, "load", return_value={}), \
+                patch.object(entry.runtime, "apply_devices"), patch.object(entry.plugins, "discover"), \
+                patch.object(entry.llm, "check"), patch.object(asr, "check"), patch.object(tts, "check"), \
+                patch.object(viewer, "start"), patch.object(entry.subprocess, "Popen") as launch, \
+                patch("riko.window.stop_when_closed", side_effect=close_window) as watch:
+            entry.main()
+        self.assertTrue(launch.called)
+        self.assertTrue(watch.called)
+
+    def test_desktop_close_interrupts_wake_wait_before_followup(self):
+        import main as entry
+        from threading import Event
+        from riko import asr, tts
+        closed = Event()
+        child = Mock()
+        child.wait.side_effect = lambda: closed.wait(2)
+        def waiting(stop=None):
+            closed.set()
+            self.assertTrue(stop.wait(2))
+            return None
+        with patch("sys.argv", ["main.py", "--lite", "--desktop"]), \
+                patch.object(entry.runtime, "load", return_value={}), \
+                patch.object(entry.runtime, "apply_devices"), patch.object(entry.plugins, "discover"), \
+                patch.object(entry.llm, "check"), patch.object(asr, "check"), patch.object(tts, "check"), \
+                patch.object(asr, "wait_for_wake_word", side_effect=waiting), \
+                patch.object(asr, "record_follow_up") as followup, \
+                patch.object(entry.memory, "notify_loop"), patch.object(entry.companion, "monitor_loop"), \
+                patch.object(viewer, "start"), patch.object(entry.subprocess, "Popen", return_value=child):
+            entry.main()
+        followup.assert_not_called()
 
 
 class ControlApiTests(unittest.TestCase):

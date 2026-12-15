@@ -50,9 +50,21 @@ def build():
         primitives.append(pr)
     lib.node('Riruru fitted glasses',primitives,parent=head)
     from composite_graft import graft
+    # Preserve the original fitted formal outfit as an independently selectable wardrobe.
+    original_body = next(n for n in lib.doc['nodes'] if n.get('mesh') == 0)
+    formal_primitives = [deepcopy(p) for p in lib.doc['meshes'][0]['primitives'] if p['material'] in (0,1,2,3,4,5,6,7,11)]
+    formal_node = lib.node('Riruru formal wardrobe',formal_primitives,skin=original_body.get('skin'),matrix=original_body.get('matrix'))
+    lib.doc['nodes'][formal_node]['extras']={'orchidWardrobe':'formal'}
     # Replace formal footwear with the 2B donor's tall boots.
     lib.doc['meshes'][0]['primitives'] = [p for p in lib.doc['meshes'][0]['primitives'] if p['material'] not in (0,1,2,3,4,5,6,7,11)]
     graft(lib, Document(SOURCE/'8888430780845949651.vrm'), 1, {9,10,11}, 'Riruru gothic outfit and boots')
+    for node in lib.doc['nodes']:
+        if node.get('name') == 'Riruru gothic outfit and boots':
+            node['extras']={'orchidWardrobe':'orchid'}
+    bob_node = graft(lib, Document(SOURCE/'8888430780845949651.vrm'), 2, {13}, 'Riruru silver bob')
+    lib.doc['nodes'][bob_node]['extras']={'orchidHair':'bob'}
+    sneakers = graft(lib, Document('riruru-original-wine.vrm'), 0, {2}, 'Riruru canvas sneakers')
+    lib.doc['nodes'][sneakers]['extras']={'orchidFootwear':'sneakers'}
     # Retain the Raiden formal rose and add the orchid hair ornament.
     graft(lib, Document(SOURCE/'1347496417698417678.vrm'), 0, {16}, 'Riruru orchid ornament')
     # Use the sixth reference's face width-to-height ratio for a subtle jaw refinement.
@@ -76,6 +88,49 @@ def build():
     iris = lib.doc['materials'][24]
     iris.setdefault('pbrMetallicRoughness',{})['baseColorFactor']=[.95,.83,1,1]
     base_vrm['materialProperties'][24].setdefault('vectorProperties',{})['_Color']=[.95,.83,1,1]
+    jewelry=Document('riruru-wine-companion.vrm')
+    source_bones=jewelry.doc['extensions']['VRMC_vrm']['humanoid']['humanBones']
+    target_bones={b['bone']:b['node'] for b in base_vrm['humanoid']['humanBones']}
+    for source_index,bone_name,asset_id in [(194,'upperChest','locket'),(195,'head','earrings'),(187,'leftIndexProximal','rings')]:
+        source_bone=source_bones[bone_name]['node']
+        target_bone=target_bones.get(bone_name,target_bones['chest'])
+        source_node=jewelry.doc['nodes'][source_index]
+        transform=np.linalg.inv(world(jewelry,source_bone)) @ world(jewelry,source_index)
+        parts=[]
+        for original in jewelry.doc['meshes'][source_node['mesh']]['primitives']:
+            part=lib.primitive(jewelry,original)
+            points=jewelry.array(original['attributes']['POSITION'])
+            positions=(transform @ np.column_stack([points,np.ones(len(points))]).T).T[:,:3]
+            part['attributes']['POSITION']=lib.acc(positions,'VEC3')
+            normals=jewelry.array(original['attributes']['NORMAL']) @ np.linalg.inv(transform[:3,:3])
+            normals/=np.maximum(np.linalg.norm(normals,axis=1,keepdims=True),1e-8)
+            part['attributes']['NORMAL']=lib.acc(normals,'VEC3')
+            for key in ['JOINTS_0','WEIGHTS_0']:part['attributes'].pop(key,None)
+            parts.append(part)
+        attachment=lib.node('Riruru '+asset_id,parts,parent=target_bone)
+        lib.doc['nodes'][attachment]['extras']={'orchidAccessory':asset_id}
+    # Split the shared iris primitive while preserving vertex order and facial targets.
+    eye_mesh = lib.doc['meshes'][2]
+    split = []
+    for primitive in eye_mesh['primitives']:
+        points=lib.array(primitive['attributes']['POSITION'])
+        triangles=lib.array(primitive['indices']).reshape(-1,3)
+        for side,positive in [('Left',True),('Right',False)]:
+            mask = points[triangles,0].mean(axis=1) > 0
+            chosen=triangles[mask if positive else ~mask]
+            if not len(chosen): continue
+            part=deepcopy(primitive)
+            part['indices']=lib.acc(chosen.reshape(-1,1),'SCALAR',5125,indices=True)
+            material=deepcopy(lib.doc['materials'][primitive['material']])
+            material['name']='Riruru '+side+' Iris'
+            part['material']=lib.append('materials',material)
+            properties=base_vrm['materialProperties']
+            while len(properties)<=part['material']:
+                properties.append({'name':'PBR material','shader':'VRM_USE_GLTFSHADER','renderQueue':-1,'floatProperties':{},'vectorProperties':{},'textureProperties':{},'keywordMap':{},'tagMap':{}})
+            properties[part['material']]=deepcopy(properties[24])
+            properties[part['material']]['name']=material['name']
+            split.append(part)
+    eye_mesh['primitives']=split
     # Give the torso fabric a small clearance from the underlying skin.
     for node in lib.doc['nodes']:
         if node.get('name') != 'Riruru gothic outfit and boots': continue
@@ -108,7 +163,8 @@ def build():
             shell['material'] = lib.append('materials',{'name':'Riruru opaque bodice lining',
                 'pbrMetallicRoughness':{'baseColorFactor':[.018,.012,.022,1],'roughnessFactor':.86,'metallicFactor':0},
                 'alphaMode':'OPAQUE','doubleSided':False})
-            lib.node('Riruru bodice lining',[shell],skin=node['skin'])
+            lining = lib.node('Riruru bodice lining',[shell],skin=node['skin'])
+            lib.doc['nodes'][lining]['extras']={'orchidWardrobe':'orchid'}
     # Keep original metadata and explicit source credits in the local derivative.
     base_vrm['meta']['title']='Riruru — Crimson Orchid'
     lib.doc.setdefault('asset',{}).setdefault('extras',{})['riruruComposite']={

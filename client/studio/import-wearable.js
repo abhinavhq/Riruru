@@ -46,7 +46,8 @@ export async function loadWearable(buffer, config, base, scene, nodeMap) {
   if(src.animations?.length)throw Error('Remove animation clips from the wearable. Clothing uses Riruru’s skeleton.');
   if(src.meshes.some(m=>m.primitives.some(p=>p.mode!=null&&p.mode!==4)))throw Error('Wearables must use triangle geometry.');
   const names=new Map(base.nodes.map((n,i)=>[n.name,i]));
-  const human=base.extensions.VRMC_vrm.humanoid.humanBones;
+  const human=base.extensions.VRMC_vrm?.humanoid.humanBones
+    ?? Object.fromEntries((base.extensions.VRM?.humanoid.humanBones||[]).map(b=>[b.bone,{node:b.node}]));
   for(const [key,n] of Object.entries(human))names.set(key,n.node);
   const avatarWorld=restWorlds(base),wearWorld=restWorlds(src);
   const joints=(src.skins||[]).map(s=>s.joints.map(j=>{

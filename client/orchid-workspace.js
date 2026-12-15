@@ -1,0 +1,177 @@
+/** Category navigation and versioned named looks for the existing Orchid editor. */
+export function buildWorkspace({panel,body,status,select,source,vrm,settings,stage,getLook,setLook,refresh,assets,importAsset}) {
+  const style=document.createElement('style');
+  style.textContent=`
+    #orchid-nav[hidden],#orchid-studio[hidden]{display:none!important}
+    #orchid-studio [hidden]{display:none!important}
+    #orchid-studio{top:90px!important;max-height:78vh!important;border-color:#62506f!important}
+    #orchid-studio input,#orchid-studio select,#orchid-studio button{font:inherit;min-width:0}
+    #orchid-nav{position:fixed;left:12px;top:100px;z-index:55;width:125px;max-height:65vh;overflow:auto;display:grid;gap:6px}
+    #orchid-nav button{padding:9px;text-align:left;border:1px solid #62506f;border-radius:7px;background:#251f2c;color:#eaddeb}
+    #orchid-nav button[aria-current=true]{background:#63405c}
+    #orchid-studio .orchid-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+    #orchid-studio .orchid-card{padding:10px;border-radius:8px;border:1px solid #72536b;background:#332735;color:#f4deee;text-align:left;overflow-wrap:anywhere}
+    @media(max-width:700px){#orchid-nav{top:95px;width:96px}#orchid-studio{width:min(260px,65vw)!important;top:100px!important}}
+  `;document.head.append(style);
+  panel.querySelector('summary').textContent='Riruru Studio';
+  const search=document.createElement('input');search.placeholder='Find a material or part';search.type='search';body.prepend(search);
+  const grid=document.createElement('div');grid.className='orchid-grid';body.insertBefore(grid,select);
+  const extras=document.createElement('section');extras.style.cssText='display:grid;gap:10px';body.insertBefore(extras,grid);
+  const originalControls=[...body.children].filter(n=>![search,grid,extras].includes(n));
+  const options=[...select.options].map(o=>({id:o.value,label:o.textContent}));
+  let category='Character';
+  function group(option){
+    const name=option.label;
+    if(/Hair_Accs|glasses|ornament|rose|hairpin|umou|sha|chintama/i.test(name))return 'Accessories';
+    if(/Hair|17\._|18\._sph/i.test(name))return 'Hair';
+    if(/Eye|Iris|shirome|matsuge|\.me\b/i.test(name))return 'Eyes';
+    if(/Face|Skin|hada|Body/i.test(name))return 'Body';
+    if(/Shoes/i.test(name))return 'Footwear';
+    return 'Wardrobe';
+  }
+  function action(label,fn,target=extras){
+    const button=document.createElement('button');button.textContent=label;button.className='orchid-card';
+    button.onclick=()=>Promise.resolve().then(fn).catch(e=>status.textContent=e.message);target.append(button);return button;
+  }
+  function changeStage(value){Object.assign(settings,value);stage.apply(settings);}
+  function render(){
+    extras.replaceChildren();grid.replaceChildren();
+    const editing=['Character','Body','Hair','Eyes','Wardrobe','Footwear','Accessories','Face','Makeup'].includes(category);
+    for(const control of originalControls)control.hidden=!editing;
+    search.hidden=grid.hidden=select.hidden=!editing;
+    if(editing){
+      const matches=options.filter(o=>(category==='Character'||group(o)===category||['Face','Makeup'].includes(category)&&/men|mayu|kouzetsu|Skin/i.test(o.label))&&o.label.toLowerCase().includes(search.value.toLowerCase()));
+      if(matches.length&&!matches.some(o=>o.id===select.value)){select.value=matches[0].id;refresh();}
+      for(const option of matches){
+        const button=action('Edit '+option.label,()=>{select.value=option.id;refresh();},grid);
+        button.style.borderLeft='6px solid '+(getLook().materials[option.id]?.color||'#866078');
+      }
+      if(!matches.length)extras.textContent='No matching parts are present in this model.';
+      if(['Face','Makeup'].includes(category)) {
+        const text=document.createElement('p');text.textContent='This model currently supports material editing. Detailed facial morphs and painted makeup require compatible morph targets or UV textures.';extras.append(text);
+      }
+    }
+    if(category==='Wardrobe'){
+      for(const [id,label] of [['orchid','Crimson Orchid gothic outfit'],['formal','Crimson Orchid formal dress']]){
+        const button=action(label,()=>{const look=getLook();look.outfit=id;setLook(look);status.textContent='Wearing '+label;render();});
+        button.setAttribute('aria-pressed',String((getLook().outfit??'orchid')===id));
+      }
+    }
+    if(category==='Accessories'){
+      for(const [id,label] of [['locket','Silver heart locket'],['earrings','Garnet earrings'],['rings','Silver signet ring'],['glasses','Round glasses'],['rose','Rose headpiece'],['ornament','Orchid hair ornament']]){
+        const equipped=getLook().accessories?.[id]??!['locket','earrings','rings'].includes(id);
+        action((equipped?'Remove ':'Wear ')+label,()=>{const look=getLook();look.accessories={...look.accessories,[id]:!equipped};setLook(look);render();});
+      }
+    }
+    if(category==='Hair'){
+      for(const [id,label] of [['original','Original Orchid hair'],['bob','Silver bob']])action(label,()=>{const look=getLook();look.hairstyle=id;setLook(look);status.textContent='Equipped '+label;});
+      for(const [label,color] of [['Wine red','#852940'],['Silver white','#e3dfe8'],['Jet black','#18151e']])action(label,()=>{
+        const look=getLook();
+        for(const option of options.filter(o=>group(o)==='Hair'))look.materials[option.id]={...look.materials[option.id],color};
+        setLook(look);
+      });
+    }
+    if(category==='Footwear'){
+      for(const [id,label] of [['original','Outfit footwear'],['sneakers','Canvas sneakers']])action(label,()=>{const look=getLook();look.footwear=id;setLook(look);status.textContent='Equipped '+label;});
+    }
+    if(category==='Eyes'){
+      for(const side of ['Left','Right']){
+        const option=options.find(o=>o.label.includes('Riruru '+side+' Iris'));
+        if(!option)continue;
+        const row=document.createElement('label');row.textContent=side+' iris';
+        const color=document.createElement('input');color.type='color';color.value=getLook().materials[option.id]?.color||'#a16bdb';
+        color.onchange=()=>{const look=getLook();look.materials[option.id]={...look.materials[option.id],color:color.value};setLook(look);};row.append(color);extras.append(row);
+      }
+    }
+    if(category==='Expressions'){
+      for(const [label,emotion] of [['Neutral','neutral'],['Happy','happiness'],['Excited','excitement'],['Shy','shyness'],['Sad','sadness'],['Angry','anger'],['Surprised','surprise'],['Curious','curiosity'],['Sleepy','sleepiness']])action(label,()=>changeStage({emotion}));
+    }
+    if(category==='Animations'){
+      for(const motion of ['idle','walk','sit'])action(motion,()=>changeStage({motion}));
+      const text=document.createElement('p');text.textContent='Additional animation clips need compatible retargeted assets.';extras.append(text);
+    }
+    if(category==='Environment'){
+      for(const lighting of ['studio','moonlight','warm','neutral','sunset','neon','overcast','candlelight'])action(lighting,()=>changeStage({lighting}));
+      const color=document.createElement('input');color.type='color';color.value=settings.background; color.oninput=()=>changeStage({background:color.value});extras.append(color);
+      for(const quality of ['low','medium','high','ultra'])action(quality+' resolution',()=>changeStage({quality}));
+      action('Fullscreen',()=>document.documentElement.requestFullscreen());
+      action('Screenshot',()=>dispatchEvent(new Event('riruru:screenshot')));
+    }
+    if(category==='Saved Looks')renderLibrary();
+    if(category==='Asset Library'){
+      const slot=document.createElement('select');
+      for(const id of ['accessory','hair','dress','footwear'])slot.add(new Option(id,id));
+      const bone=document.createElement('select');
+      for(const id of Object.keys(vrm.humanoid.humanBones))bone.add(new Option(id,id));
+      bone.value='head';
+      const file=document.createElement('input');file.type='file';file.accept='.glb';
+      const instructions=document.createElement('p');instructions.textContent='Import a wardrobe-only GLB fitted to the exported Orchid rig in metres. Rigid accessories use the selected bone’s local coordinates.';
+      extras.append(instructions,slot,bone,file);
+      file.onchange=async()=>{
+        if(!file.files[0])return;
+        file.disabled=true;status.textContent='Checking and fitting wearable…';
+        try{const asset=await importAsset(file.files[0],slot.value,bone.value);status.textContent='Equipped '+asset.label;render();}
+        catch(error){status.textContent=error.message;}
+        finally{file.disabled=false;}
+      };
+      for(const asset of assets()){
+        const enabled=(getLook().imports||[]).includes(asset.option);
+        action((enabled?'Remove ':'Equip ')+asset.label,()=>{
+          const look=getLook();
+          if(enabled)look.imports=(look.imports||[]).filter(id=>id!==asset.option);
+          else{
+            look.imports=(look.imports||[]).filter(id=>asset.slot==='accessory'||assets().find(a=>a.option===id)?.slot!==asset.slot);
+            look.imports.push(asset.option);
+          }
+          setLook(look);render();
+        });
+      }
+
+      const inventory={materials:source.json.materials.map(m=>m.name),meshes:source.json.meshes.map(m=>m.name),bones:Object.keys(vrm.humanoid.humanBones),
+        expressions:Object.keys(vrm.expressionManager.expressionMap),version:vrm.meta.metaVersion};
+      const pre=document.createElement('pre');pre.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere';pre.textContent=JSON.stringify(inventory,null,2);extras.append(pre);
+    }
+    if(category==='Voice')action('Open companion voice controls',()=>{document.querySelector('#companion-controls')?.closest('details')?.setAttribute('open','');});
+  }
+  const libraryKey='riruru.orchid.looks.v1';
+  const read=()=>JSON.parse(localStorage.getItem(libraryKey)||'[]');
+  const write=rows=>localStorage.setItem(libraryKey,JSON.stringify(rows));
+  function renderLibrary(){
+    const name=document.createElement('input');name.placeholder='Name this look';name.maxLength=70;extras.append(name);
+    action('Save current look',()=>{
+      if(!name.value.trim())throw Error('Enter a name.');
+      let thumbnail='';dispatchEvent(new CustomEvent('riruru:thumbnail',{detail:value=>thumbnail=value}));
+      const rows=read();rows.push({id:crypto.randomUUID(),name:name.value.trim(),version:1,look:getLook(),favorite:false,thumbnail});
+      write(rows);render();
+    });
+    for(const row of read()){
+      const card=document.createElement('div');card.className='orchid-grid';extras.append(card);
+      if(row.thumbnail){const image=document.createElement('img');image.src=row.thumbnail;image.alt=row.name;image.style.cssText='width:100%;max-height:150px;object-fit:contain';card.append(image);}
+      action(row.name,()=>setLook(row.look),card);
+      const rename=document.createElement('input');rename.value=row.name;rename.maxLength=70;rename.setAttribute('aria-label','Rename '+row.name);card.append(rename);
+      action('Rename',()=>{if(!rename.value.trim())throw Error('Enter a name.');write(read().map(r=>r.id===row.id?{...r,name:rename.value.trim()}:r));render();},card);
+      action(row.favorite?'★ Favorite':'☆ Favorite',()=>{write(read().map(r=>r.id===row.id?{...r,favorite:!r.favorite}:r));render();},card);
+      action('Duplicate',()=>{const rows=read();rows.push({...row,id:crypto.randomUUID(),name:row.name+' copy'});write(rows);render();},card);
+      action('Delete',()=>{write(read().filter(r=>r.id!==row.id));render();},card);
+    }
+  }
+  search.oninput=render;
+  const nav=document.createElement('nav');nav.id='orchid-nav';nav.setAttribute('aria-label','Studio categories');document.body.append(nav);
+  for(const name of ['Character','Face','Eyes','Hair','Body','Makeup','Wardrobe','Footwear','Accessories','Expressions','Animations','Voice','Environment','Saved Looks','Asset Library']){
+    const button=action(name,()=>{
+      category=name;search.value='';for(const b of nav.children)b.setAttribute('aria-current',String(b===button));
+      changeStage({view:['Face','Eyes','Makeup'].includes(name)?'portrait':name==='Hair'?'hair':'full'});render();
+    },nav);
+  }
+  const toolbar=document.createElement('div');panel.append(toolbar);
+  const companion=document.querySelector('#companion-controls')?.closest('details');
+  if(companion)companion.addEventListener('toggle',()=>{
+    panel.hidden=companion.open;
+    nav.hidden=companion.open;
+  });
+  action('Return to companion',()=>{
+    if(companion)companion.open=true;
+    else status.textContent='Companion controls are unavailable.';
+  },toolbar);
+  render();
+}

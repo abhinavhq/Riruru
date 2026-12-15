@@ -195,12 +195,19 @@ def reply(text):
 def notify_loop(notify, stop, proactive=False, watch_games=False):
     """Deliver due reminders and optional HUD check-ins without using the mic."""
     next_checkin = monotonic() + 600
+    checkin_signature=None
     next_game_check = monotonic()
     previous_games = set()
     next_game_comment = monotonic() + 600
     while not stop.is_set():
         from riko import runtime
         settings = runtime.snapshot()["settings"]
+        from riko import behavior,cognitive
+        opts=behavior.options(settings.get('behavior'))
+        signature=(settings.get('check_ins',proactive),cognitive.options(settings.get('cognitive'))['initiative'],opts['checkin_minutes'])
+        if signature!=checkin_signature:
+            next_checkin=monotonic()+opts['checkin_minutes']*60
+            checkin_signature=signature
         if DATABASE.exists():
             try:
                 with _database() as db:
@@ -212,11 +219,15 @@ def notify_loop(notify, stop, proactive=False, watch_games=False):
                     notify("Reminder", message)
             except sqlite3.Error as exc:
                 print(f"[reminders] {exc}")
-        if settings.get("check_ins", proactive) and monotonic() >= next_checkin:
+        from riko import behavior
+        if settings.get("check_ins", proactive) and behavior.proactive_allowed(settings) and monotonic() >= next_checkin:
             hour = datetime.now().hour
             greeting = "morning" if hour < 12 else "afternoon" if hour < 18 else "evening"
-            notify("Riruru", f"How's your {greeting} going, senpai? I'm here if you need anything.")
-            next_checkin = monotonic() + 600
+            from riko import cognitive
+            suggestion=cognitive.initiative(settings)
+            if suggestion:notify('Riruru',suggestion)
+            opts = behavior.options(settings.get('behavior'))
+            next_checkin = monotonic() + opts['checkin_minutes']*60
         if settings.get("watch_games", watch_games) and monotonic() >= next_game_check:
             from riko import desktop
             from subprocess import SubprocessError

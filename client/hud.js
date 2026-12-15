@@ -1,3 +1,4 @@
+import { captureSession } from './capture-session.js';
 /** Local display controls for the Riruru avatar preview. */
 export function setupHud(canvas) {
   const panel = document.getElementById('media-stage');
@@ -17,11 +18,14 @@ export function setupHud(canvas) {
   let recognized = false;
   let cameraActive = false;
   let analyzing = false;
+  let captureRequest=0;
+  const authorizedCapture=captureSession();
   function mediaSound(audible) {
     fetch('/api/media-audio', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({audible})}).catch(()=>{});
   }
 
   function clear() {
+    captureRequest++;void authorizedCapture.stop();
     stream?.getTracks().forEach(track => track.stop());
     stream = null;
     panel.replaceChildren();
@@ -123,10 +127,16 @@ export function setupHud(canvas) {
   });
 
   async function previewCapture(capture, screen = false) {
+    const request=++captureRequest;
+    let active=request,selected;
     try {
-      const selected = await capture();
+      selected = await capture();
+      if(request!==captureRequest){selected.getTracks().forEach(t=>t.stop());return;}
       clear();
       stream = selected;
+      active=captureRequest;
+      await authorizedCapture.start(screen?'screen':'camera',clear);
+      if(active!==captureRequest){selected.getTracks().forEach(t=>t.stop());return;}
       const node = video();
       node.srcObject = stream;
       node.controls = false;
@@ -140,6 +150,9 @@ export function setupHud(canvas) {
       watchPresence.disabled = screen;
       cameraActive = !screen;
     } catch (error) {
+      selected?.getTracks().forEach(t=>t.stop());
+      if(active===captureRequest)clear();
+      notice.hidden=false;notice.textContent='Capture unavailable: '+error.message;
       console.warn('Capture unavailable', error);
     }
   }
@@ -173,10 +186,14 @@ export function setupHud(canvas) {
     }
     inspect.disabled = true;
     try {
+      if(!authorizedCapture.token){
+        if(frame.tagName!=='IMG'&&frame.srcObject){throw Error('Enable the capture again before analysis.');}
+        await authorizedCapture.start('image',clear);
+      }
       surface.getContext('2d').drawImage(frame, 0, 0, surface.width, surface.height);
       const image = surface.toDataURL('image/jpeg', 0.8).split(',')[1];
       const response = await fetch('/vision', {
-        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({image, task, speak})
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({image, task, speak,capture:authorizedCapture.token})
       });
       const result = await response.json();
       if (speak && result.error) fetch('/api/announce', {method:'POST',headers:{'Content-Type':'application/json'},
@@ -195,6 +212,7 @@ export function setupHud(canvas) {
     }
   }
   inspect.addEventListener('click', () => analyzeFrame(document.getElementById('vision-task').value));
+  addEventListener('pagehide',clear);
   hud.analyze = task => analyzeFrame(task, false, true);
   watchScreen.addEventListener('change', () => {
     clearInterval(screenTimer);
@@ -233,6 +251,7 @@ export function setupHud(canvas) {
         if (voiceStop !== undefined && payload.voiceStop !== voiceStop) {
           const voice = document.getElementById('voice');
           if (payload.voiceStop && voice.src === new URL(payload.voiceStop, location.href).href) voice.pause();
+          dispatchEvent(new Event('riruru:interrupt'));
         }
         voiceStop = payload.voiceStop;
         if (payload.notification && payload.notification.id !== notificationId) {

@@ -8,7 +8,17 @@ In companion tools → Voice and settings, select **Load installed voices**, cho
 
 Edge users can load the provider's current female voice list when the optional `edge-tts` package and network connection are available. Select Edge as the provider and choose a discovered voice to preview it. Windows and Edge configurations can be saved, selected and deleted as local named profiles; selection applies between turns. Profiles contain voice IDs and settings, never credentials. They do not create new speaker identities.
 
-Kokoro ONNX is an optional local CPU provider. Install with `uv sync --extra kokoro` (or `uv pip install --python .venv\Scripts\python.exe kokoro-onnx` if a running program locks existing packages). Download `kokoro-v1.0.onnx` and `voices-v1.0.bin` from the [official model release](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.1) into `models/kokoro/`. In Voice and settings, select Kokoro and load the installed voice list. It offers English female voices and speed control; pitch, native emotion and multilingual controls are not implemented. Model files are excluded from Git. The model and voice data are distributed separately under their own licenses; check the upstream release before use.
+Kokoro ONNX is an optional local CPU provider. On Python 3.11–3.13, install with `uv sync --extra kokoro` while Riruru is stopped. On Python 3.14 or newer, use the supported isolated runtime below. Download `kokoro-v1.0.onnx` and `voices-v1.0.bin` from the [official model release](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.1) into `models/kokoro/`. In Voice and settings, select Kokoro and load the installed voice list. It offers English female voices and speed control; pitch, native emotion and multilingual controls are not implemented. Model files are excluded from Git. The model and voice data are distributed separately under their own licenses; check the upstream release before use.
+
+For Python 3.14+, run these commands from the project directory once:
+
+```powershell
+uv venv --python 3.12 .riruru/kokoro-runtime
+uv pip install --python .riruru/kokoro-runtime/Scripts/python.exe kokoro-onnx soundfile
+.\.venv\Scripts\python.exe main.py --lite --tts kokoro
+```
+
+Riruru automatically uses this local worker on Python 3.14+, keeping the model loaded between sentences. Initial model loading takes several seconds. This runtime and the downloaded models stay outside Git; another computer needs the same setup. Windows speech remains available without this optional runtime.
 
 Generate preview A, change the voice, then generate preview B to compare the same line. Each player can replay, seek or download its own recording. Pronunciation dictionary entries are literal Unicode spelling substitutions applied before synthesis. Pronunciation depends on the selected speaker and engine.
 

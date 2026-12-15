@@ -26,7 +26,7 @@ const vendors = {
   'three.module': ['three', '*'],
   loaders: ['three/addons/loaders/GLTFLoader.js', '{ GLTFLoader }'],
   controls: ['three/addons/controls/OrbitControls.js', '{ OrbitControls }'],
-  vrm: ['@pixiv/three-vrm', '{ VRMLoaderPlugin, VRMUtils }'],
+  vrm: ['@pixiv/three-vrm', '{ VRMLoaderPlugin, VRMUtils, VRMExpression, VRMExpressionMorphTargetBind }'],
 };
 await Promise.all(
   Object.entries(vendors).map(([name, [pkg, exports]]) =>

@@ -15,6 +15,17 @@ def load_config():
         return yaml.safe_load(f)
 
 
+def available_avatar(model):
+    """Use the bundled studio VRM if a local-only composite is absent."""
+    if (ROOT / model).is_file():
+        return model
+    fallback = "client/models/riruru-studio.vrm"
+    if model == "client/models/riruru-composite.vrm" and (ROOT / fallback).is_file():
+        print(f"[avatar] {model} is a local-only asset. Using bundled {fallback} instead.")
+        return fallback
+    return model
+
+
 def need_key(name, why):
     """Stop at startup with a clear message if an API key is missing."""
     if not os.getenv(name):

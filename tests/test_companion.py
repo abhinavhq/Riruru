@@ -34,7 +34,7 @@ class CommandTests(unittest.TestCase):
                 self.assertEqual(llm.respond(f"Show {name}", {})[1], name)
         with TemporaryDirectory() as folder, patch.object(memory, "DATABASE", Path(folder) / "memory.db"), \
                 patch.object(llm, "ROOT", Path(folder)), patch.object(llm, "_complete", return_value="[emotion: joy] Hi!"):
-            cfg = {"system_prompt": "Riruru", "history_file": "history.json", "text_only": True}
+            cfg = {"system_prompt": "Riruru", "history_file": "history.json", "text_only": True,"cognitive":{"store_transcripts":True}}
             self.assertEqual(llm.respond("Hello", cfg), ("Hi!", "joy"))
             history = json.loads((Path(folder) / "history.json").read_text())
             self.assertEqual(history[-1]["content"], "Hi!")

@@ -11,6 +11,17 @@ export function setupCompanion(dock) {
     <div class="companion-actions"><button id="stop-speech">Stop speech</button><button id="pause-mic">Pause mic</button></div>
     <p id="control-result" role="status"></p><div id="conversation" aria-live="polite" aria-label="Conversation"></div>
     <details><summary>Memory</summary><button id="refresh-memory">Refresh memories</button><div id="memory-list"></div></details>
+    <details><summary>Privacy and local data</summary>
+      <p>Cloud chat and speech recognition can send text or audio to your configured providers. Use Pause mic to stop listening. Camera access requires your explicit permission.</p>
+      <label><input type="checkbox" id="store-transcripts">Save conversation transcripts on this PC</label>
+      <button type="button" id="save-transcripts">Save transcript preference</button>
+      <button type="button" id="refresh-privacy">Show local data</button><output id="privacy-status"></output>
+      <button type="button" data-erase="conversations">Erase conversations</button>
+      <button type="button" data-erase="memories">Erase saved memories</button>
+      <button type="button" data-erase="reminders">Erase reminders</button>
+      <button type="button" data-erase="voice-references">Erase voice reference recordings</button>
+      <button type="button" id="erase-browser-data">Erase browser looks and wearables</button>
+    </details>
     <details><summary>Voice and settings</summary><form id="settings-form">
       <label>Assistant name<input name="assistant_name" maxlength="120"></label>
       <label>Your name<input name="user_name" maxlength="120"></label>
@@ -130,6 +141,7 @@ export function setupCompanion(dock) {
     void run(async () => { await send(e.target.elements.text.value); e.target.reset(); });
   };
   panel.querySelector('#stop-speech').onclick = () => void run(async () => {
+    dispatchEvent(new Event('riruru:interrupt'));
     document.querySelector('#voice').pause(); await call('/api/interrupt', {});
   });
   panel.querySelector('#pause-mic').onclick = () => void run(async () => {
@@ -146,6 +158,35 @@ export function setupCompanion(dock) {
       remove.onclick = () => void run(async () => { await call('/api/memory/delete', { fact: row.fact }); line.remove(); });
       line.append(text, remove); target.append(line);
     }
+  });
+  const privacyStatus = panel.querySelector('#privacy-status');
+  async function refreshPrivacy() {
+    const data = await call('/api/privacy');
+    panel.querySelector('#store-transcripts').checked = data.transcriptsEnabled;
+    privacyStatus.textContent = `Conversations: ${data.counts.conversations}; memories: ${data.counts.memories}; reminders: ${data.counts.reminders}; voice recordings: ${data.voiceReferences}. Microphone ${data.microphonePaused ? 'paused' : 'active'}.`;
+  }
+  panel.querySelector('#refresh-privacy').onclick = () => void run(refreshPrivacy);
+  panel.querySelector('#save-transcripts').onclick = () => void run(async () => {
+    const cognitive = (await call('/api/cognitive')).settings;
+    cognitive.store_transcripts = panel.querySelector('#store-transcripts').checked;
+    await call('/api/settings', { cognitive });
+    await refreshPrivacy();
+    result.textContent = 'Transcript preference saved.';
+  });
+  for (const button of panel.querySelectorAll('[data-erase]')) button.onclick = () => void run(async () => {
+    const category = button.dataset.erase;
+    if (!confirm(`Permanently erase Riruru ${category.replace('-', ' ')} stored on this PC?`)) return;
+    await call('/api/privacy/erase', { category });
+    await refreshPrivacy();
+    result.textContent = `Erased ${category.replace('-', ' ')} from this PC.`;
+  });
+  panel.querySelector('#erase-browser-data').onclick = () => void run(async () => {
+    if (!confirm('Erase Riruru looks, voice links, theme and imported wearables stored in this browser?')) return;
+    for (const key of Object.keys(localStorage)) if (key.startsWith('riruru')) localStorage.removeItem(key);
+    if (indexedDB.databases) {
+      for (const database of await indexedDB.databases()) if (database.name?.startsWith('riruru')) indexedDB.deleteDatabase(database.name);
+    } else indexedDB.deleteDatabase('riruru-studio-wearables');
+    result.textContent = 'Browser customization data erased. Reload to see the default look.';
   });
   form.onsubmit = e => {
     e.preventDefault();

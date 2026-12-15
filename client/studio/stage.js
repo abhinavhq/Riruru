@@ -64,7 +64,7 @@ export function createStage(vrm, scene, renderer, camera, viewport, lite) {
   scene.add(floor);
   let view = 'full', motion = 'idle', currentLight, zoom = 1, fitted = 0;
   let lastBackground;
-  let quality=lite?'low':'high', resolution=1, size=[1,1];
+  let quality=lite?'low':'high', resolution=1, size=[1,1], performanceScale=1;
   const sightline = new THREE.Vector3();
   const target = new THREE.Vector3();
   let focusRemaining = 0;
@@ -121,7 +121,7 @@ export function createStage(vrm, scene, renderer, camera, viewport, lite) {
     camera.updateProjectionMatrix();
     const cap={low:950,medium:1400,high:1920,ultra:2560}[quality]??950;
     const dpr={low:1,medium:1.25,high:1.65,ultra:2}[quality]??1;
-    renderer.setPixelRatio(Math.min(devicePixelRatio,dpr,cap/Math.max(width,height))*resolution);
+    renderer.setPixelRatio(Math.min(devicePixelRatio,dpr,cap/Math.max(width,height))*resolution*performanceScale);
     renderer.setSize(width, height, false);
     frame(true);
   }
@@ -134,5 +134,14 @@ export function createStage(vrm, scene, renderer, camera, viewport, lite) {
     }
     controls.update(dt);
   }
-  return { resize, update, apply, frame: () => frame() };
+  function setPerformanceScale(value) {
+    const next=THREE.MathUtils.clamp(value,.55,1);
+    if(Math.abs(next-performanceScale)<.04)return;
+    performanceScale=next;
+    const cap={low:950,medium:1400,high:1920,ultra:2560}[quality]??950;
+    const dpr={low:1,medium:1.25,high:1.65,ultra:2}[quality]??1;
+    renderer.setPixelRatio(Math.min(devicePixelRatio,dpr,cap/Math.max(...size))*resolution*performanceScale);
+    renderer.setSize(...size,false);
+  }
+  return { resize, update, apply, frame: () => frame(), setDesktop: enabled => { floor.visible = !enabled; }, setPerformanceScale };
 }

@@ -1,0 +1,1649 @@
+{
+  "model": "client\\models\\riruru-composite.vrm",
+  "bytes": 37071552,
+  "version": "VRM 0.x",
+  "materials": [
+    {
+      "id": 0,
+      "name": "0.Skin01",
+      "texture": {
+        "extensions": {
+          "KHR_texture_transform": {
+            "offset": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ]
+          }
+        },
+        "index": 0,
+        "texCoord": 0
+      }
+    },
+    {
+      "id": 1,
+      "name": "1.Material0",
+      "texture": {
+        "extensions": {
+          "KHR_texture_transform": {
+            "offset": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ]
+          }
+        },
+        "index": 1,
+        "texCoord": 0
+      }
+    },
+    {
+      "id": 2,
+      "name": "2.hada",
+      "texture": {
+        "extensions": {
+          "KHR_texture_transform": {
+            "offset": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ]
+          }
+        },
+        "index": 0,
+        "texCoord": 0
+      }
+    },
+    {
+      "id": 3,
+      "name": "3._ntsu",
+      "texture": null
+    },
+    {
+      "id": 4,
+      "name": "4._n_su",
+      "texture": {
+        "extensions": {
+          "KHR_texture_transform": {
+            "offset": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ]
+          }
+        },
+        "index": 2,
+        "texCoord": 0
+      }
+    },
+    {
+      "id": 5,
+      "name": "5.bakkuru",
+      "texture": {
+        "extensions": {
+          "KHR_texture_transform": {
+            "offset": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ]
+          }
+        },
+        "index": 2,
+        "texCoord": 0
+      }
+    },
+    {
+      "id": 6,
+      "name": "6.stockings",
+      "texture": {
+        "extensions": {
+          "KHR_texture_transform": {
+            "offset": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ]
+          }
+        },
+        "index": 3,
+        "texCoord": 0
+      }
+    },
+    {
+      "id": 7,
+      "name": "7.Garter",
+      "texture": {
+        "extensions": {
+          "KHR_texture_transform": {
+            "offset": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ]
+          }
+        },
+        "index": 4,
+        "texCoord": 0
+      }
+    },
+    {
+      "id": 8,
+      "name": "17._",
+      "texture": {
+        "extensions": {
+          "KHR_texture_transform": {
+            "offset": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ]
+          }
+        },
+        "index": 5,
+        "texCoord": 0
+      }
+    },
+    {
+      "id": 9,
+      "name": "18._sph+",
+      "texture": {
+        "extensions": {
+          "KHR_texture_transform": {
+            "offset": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ]
+          }
+        },
+        "index": 6,
+        "texCoord": 0
+      }
+    },
+    {
+      "id": 10,
+      "name": "19.hada",
+      "texture": {
+        "extensions": {
+          "KHR_texture_transform": {
+            "offset": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ]
+          }
+        },
+        "index": 7,
+        "texCoord": 0
+      }
+    },
+    {
+      "id": 11,
+      "name": "20.Skin01",
+      "texture": {
+        "extensions": {
+          "KHR_texture_transform": {
+            "offset": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ]
+          }
+        },
+        "index": 1,
+        "texCoord": 0
+      }
+    },
+    {
+      "id": 12,
+      "name": "21.__",
+      "texture": {
+        "extensions": {
+          "KHR_texture_transform": {
+            "offset": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ]
+          }
+        },
+        "index": 8,
+        "texCoord": 0
+      }
+    },
+    {
+      "id": 13,
+      "name": "22.umou",
+      "texture": {
+        "extensions": {
+          "KHR_texture_transform": {
+            "offset": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ]
+          }
+        },
+        "index": 9,
+        "texCoord": 0
+      }
+    },
+    {
+      "id": 14,
+      "name": "23.chintama",
+      "texture": {
+        "extensions": {
+          "KHR_texture_transform": {
+            "offset": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ]
+          }
+        },
+        "index": 9,
+        "texCoord": 0
+      }
+    },
+    {
+      "id": 15,
+      "name": "24.sha",
+      "texture": {
+        "extensions": {
+          "KHR_texture_transform": {
+            "offset": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ]
+          }
+        },
+        "index": 9,
+        "texCoord": 0
+      }
+    },
+    {
+      "id": 16,
+      "name": "8.men",
+      "texture": {
+        "extensions": {
+          "KHR_texture_transform": {
+            "offset": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ]
+          }
+        },
+        "index": 7,
+        "texCoord": 0
+      }
+    },
+    {
+      "id": 17,
+      "name": "9.men2",
+      "texture": {
+        "extensions": {
+          "KHR_texture_transform": {
+            "offset": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ]
+          }
+        },
+        "index": 10,
+        "texCoord": 0
+      }
+    },
+    {
+      "id": 18,
+      "name": "10.nijuu",
+      "texture": {
+        "extensions": {
+          "KHR_texture_transform": {
+            "offset": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ]
+          }
+        },
+        "index": 10,
+        "texCoord": 0
+      }
+    },
+    {
+      "id": 19,
+      "name": "11.shirome",
+      "texture": {
+        "extensions": {
+          "KHR_texture_transform": {
+            "offset": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ]
+          }
+        },
+        "index": 10,
+        "texCoord": 0
+      }
+    },
+    {
+      "id": 20,
+      "name": "12.matsuge",
+      "texture": {
+        "extensions": {
+          "KHR_texture_transform": {
+            "offset": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ]
+          }
+        },
+        "index": 10,
+        "texCoord": 0
+      }
+    },
+    {
+      "id": 21,
+      "name": "13.mayu",
+      "texture": {
+        "extensions": {
+          "KHR_texture_transform": {
+            "offset": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ]
+          }
+        },
+        "index": 10,
+        "texCoord": 0
+      }
+    },
+    {
+      "id": 22,
+      "name": "14.kouzetsu",
+      "texture": {
+        "extensions": {
+          "KHR_texture_transform": {
+            "offset": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ]
+          }
+        },
+        "index": 10,
+        "texCoord": 0
+      }
+    },
+    {
+      "id": 23,
+      "name": "15._",
+      "texture": {
+        "extensions": {
+          "KHR_texture_transform": {
+            "offset": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ]
+          }
+        },
+        "index": 10,
+        "texCoord": 0
+      }
+    },
+    {
+      "id": 24,
+      "name": "16.me",
+      "texture": {
+        "extensions": {
+          "KHR_texture_transform": {
+            "offset": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ]
+          }
+        },
+        "index": 5,
+        "texCoord": 0
+      }
+    },
+    {
+      "id": 25,
+      "name": "Accessory_GlassesLowFrame_01_MATCAP (Instance)",
+      "texture": {
+        "index": 12,
+        "texCoord": 0,
+        "extensions": {
+          "KHR_texture_transform": {
+            "offset": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 26,
+      "name": "Accessory_GlassesLowLens_01_MATCAP (Instance)",
+      "texture": {
+        "index": 14,
+        "texCoord": 0,
+        "extensions": {
+          "KHR_texture_transform": {
+            "offset": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 27,
+      "name": "F00_002_02_Body_00_SKIN",
+      "texture": {
+        "index": 15,
+        "texCoord": 0
+      }
+    },
+    {
+      "id": 28,
+      "name": "F00_002_02_Tops_01_CLOTH",
+      "texture": {
+        "index": 18,
+        "texCoord": 0
+      }
+    },
+    {
+      "id": 29,
+      "name": "F00_002_01_Shoes_01_CLOTH",
+      "texture": {
+        "index": 20,
+        "texCoord": 0
+      }
+    },
+    {
+      "id": 30,
+      "name": "F00_000_Hair_00_HAIR",
+      "texture": {
+        "index": 21,
+        "texCoord": 0
+      }
+    },
+    {
+      "id": 31,
+      "name": "Shoes_01_CLOTH",
+      "texture": {
+        "index": 24,
+        "texCoord": 0
+      }
+    },
+    {
+      "id": 32,
+      "name": "22.Hair_Accs",
+      "texture": {
+        "extensions": {
+          "KHR_texture_transform": {
+            "offset": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ]
+          }
+        },
+        "index": 25,
+        "texCoord": 0
+      }
+    },
+    {
+      "id": 33,
+      "name": "Sterling silver",
+      "texture": null
+    },
+    {
+      "id": 34,
+      "name": "Burgundy enamel",
+      "texture": null
+    },
+    {
+      "id": 35,
+      "name": "Riruru Left Iris",
+      "texture": {
+        "extensions": {
+          "KHR_texture_transform": {
+            "offset": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ]
+          }
+        },
+        "index": 5,
+        "texCoord": 0
+      }
+    },
+    {
+      "id": 36,
+      "name": "Riruru Right Iris",
+      "texture": {
+        "extensions": {
+          "KHR_texture_transform": {
+            "offset": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ]
+          }
+        },
+        "index": 5,
+        "texCoord": 0
+      }
+    },
+    {
+      "id": 37,
+      "name": "Riruru opaque bodice lining",
+      "texture": null
+    },
+    {
+      "id": 38,
+      "name": "Riruru opaque bodice lining",
+      "texture": null
+    }
+  ],
+  "meshes": [
+    {
+      "id": 0,
+      "name": "U_Char_0.baked",
+      "primitives": [
+        {
+          "material": 8,
+          "vertices": 60276,
+          "triangles": 2943,
+          "morphTargets": 0
+        },
+        {
+          "material": 9,
+          "vertices": 60276,
+          "triangles": 2943,
+          "morphTargets": 0
+        },
+        {
+          "material": 10,
+          "vertices": 60276,
+          "triangles": 360,
+          "morphTargets": 0
+        },
+        {
+          "material": 12,
+          "vertices": 60276,
+          "triangles": 31979,
+          "morphTargets": 0
+        },
+        {
+          "material": 13,
+          "vertices": 60276,
+          "triangles": 1728,
+          "morphTargets": 0
+        },
+        {
+          "material": 14,
+          "vertices": 60276,
+          "triangles": 7680,
+          "morphTargets": 0
+        },
+        {
+          "material": 15,
+          "vertices": 60276,
+          "triangles": 1536,
+          "morphTargets": 0
+        }
+      ]
+    },
+    {
+      "id": 1,
+      "name": "U_Char_1.baked",
+      "primitives": [
+        {
+          "material": 16,
+          "vertices": 2354,
+          "triangles": 1730,
+          "morphTargets": 62
+        },
+        {
+          "material": 17,
+          "vertices": 2354,
+          "triangles": 92,
+          "morphTargets": 62
+        },
+        {
+          "material": 18,
+          "vertices": 2354,
+          "triangles": 36,
+          "morphTargets": 62
+        },
+        {
+          "material": 19,
+          "vertices": 2354,
+          "triangles": 150,
+          "morphTargets": 62
+        },
+        {
+          "material": 20,
+          "vertices": 2354,
+          "triangles": 452,
+          "morphTargets": 62
+        },
+        {
+          "material": 21,
+          "vertices": 2354,
+          "triangles": 48,
+          "morphTargets": 62
+        },
+        {
+          "material": 22,
+          "vertices": 2354,
+          "triangles": 330,
+          "morphTargets": 62
+        },
+        {
+          "material": 23,
+          "vertices": 2354,
+          "triangles": 144,
+          "morphTargets": 62
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "U_Char_2.baked",
+      "primitives": [
+        {
+          "material": 35,
+          "vertices": 240,
+          "triangles": 116,
+          "morphTargets": 1
+        },
+        {
+          "material": 36,
+          "vertices": 240,
+          "triangles": 116,
+          "morphTargets": 1
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "Riruru fitted glasses",
+      "primitives": [
+        {
+          "material": 25,
+          "vertices": 8860,
+          "triangles": 220,
+          "morphTargets": 0
+        },
+        {
+          "material": 26,
+          "vertices": 8860,
+          "triangles": 78,
+          "morphTargets": 0
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Riruru formal wardrobe",
+      "primitives": [
+        {
+          "material": 0,
+          "vertices": 60276,
+          "triangles": 2003,
+          "morphTargets": 0
+        },
+        {
+          "material": 1,
+          "vertices": 60276,
+          "triangles": 21446,
+          "morphTargets": 0
+        },
+        {
+          "material": 2,
+          "vertices": 60276,
+          "triangles": 3254,
+          "morphTargets": 0
+        },
+        {
+          "material": 3,
+          "vertices": 60276,
+          "triangles": 290,
+          "morphTargets": 0
+        },
+        {
+          "material": 4,
+          "vertices": 60276,
+          "triangles": 7822,
+          "morphTargets": 0
+        },
+        {
+          "material": 5,
+          "vertices": 60276,
+          "triangles": 1268,
+          "morphTargets": 0
+        },
+        {
+          "material": 6,
+          "vertices": 60276,
+          "triangles": 2242,
+          "morphTargets": 0
+        },
+        {
+          "material": 7,
+          "vertices": 60276,
+          "triangles": 4308,
+          "morphTargets": 0
+        },
+        {
+          "material": 11,
+          "vertices": 60276,
+          "triangles": 2789,
+          "morphTargets": 0
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "name": "Riruru gothic outfit and boots",
+      "primitives": [
+        {
+          "material": 27,
+          "vertices": 2418,
+          "triangles": 4360,
+          "morphTargets": 0
+        },
+        {
+          "material": 27,
+          "vertices": 1154,
+          "triangles": 1756,
+          "morphTargets": 0
+        },
+        {
+          "material": 27,
+          "vertices": 1580,
+          "triangles": 2302,
+          "morphTargets": 0
+        },
+        {
+          "material": 27,
+          "vertices": 142,
+          "triangles": 226,
+          "morphTargets": 0
+        },
+        {
+          "material": 28,
+          "vertices": 1111,
+          "triangles": 1862,
+          "morphTargets": 0
+        },
+        {
+          "material": 29,
+          "vertices": 524,
+          "triangles": 760,
+          "morphTargets": 0
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "Riruru silver bob",
+      "primitives": [
+        {
+          "material": 30,
+          "vertices": 170,
+          "triangles": 212,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 200,
+          "triangles": 252,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 152,
+          "triangles": 188,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 128,
+          "triangles": 156,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 212,
+          "triangles": 268,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 176,
+          "triangles": 220,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 158,
+          "triangles": 196,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 158,
+          "triangles": 196,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 152,
+          "triangles": 188,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 152,
+          "triangles": 188,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 182,
+          "triangles": 228,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 176,
+          "triangles": 220,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 170,
+          "triangles": 212,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 170,
+          "triangles": 212,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 200,
+          "triangles": 252,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 200,
+          "triangles": 252,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 158,
+          "triangles": 196,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 158,
+          "triangles": 196,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 230,
+          "triangles": 292,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 224,
+          "triangles": 284,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 248,
+          "triangles": 316,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 248,
+          "triangles": 316,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 224,
+          "triangles": 284,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 224,
+          "triangles": 284,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 224,
+          "triangles": 284,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 224,
+          "triangles": 284,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 158,
+          "triangles": 196,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 158,
+          "triangles": 196,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 164,
+          "triangles": 204,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 164,
+          "triangles": 204,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 164,
+          "triangles": 204,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 164,
+          "triangles": 204,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 152,
+          "triangles": 188,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 152,
+          "triangles": 188,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 200,
+          "triangles": 252,
+          "morphTargets": 0
+        },
+        {
+          "material": 30,
+          "vertices": 176,
+          "triangles": 220,
+          "morphTargets": 0
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "name": "Riruru canvas sneakers",
+      "primitives": [
+        {
+          "material": 31,
+          "vertices": 600,
+          "triangles": 712,
+          "morphTargets": 0
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "name": "Riruru orchid ornament",
+      "primitives": [
+        {
+          "material": 32,
+          "vertices": 283,
+          "triangles": 216,
+          "morphTargets": 0
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "name": "Riruru locket",
+      "primitives": [
+        {
+          "material": 33,
+          "vertices": 2485,
+          "triangles": 4160,
+          "morphTargets": 0
+        },
+        {
+          "material": 34,
+          "vertices": 117,
+          "triangles": 168,
+          "morphTargets": 0
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "name": "Riruru earrings",
+      "primitives": [
+        {
+          "material": 33,
+          "vertices": 756,
+          "triangles": 1232,
+          "morphTargets": 0
+        },
+        {
+          "material": 34,
+          "vertices": 234,
+          "triangles": 336,
+          "morphTargets": 0
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "name": "Riruru rings",
+      "primitives": [
+        {
+          "material": 33,
+          "vertices": 378,
+          "triangles": 616,
+          "morphTargets": 0
+        },
+        {
+          "material": 34,
+          "vertices": 117,
+          "triangles": 168,
+          "morphTargets": 0
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "name": "Riruru bodice lining",
+      "primitives": [
+        {
+          "material": 37,
+          "vertices": 2418,
+          "triangles": 2292,
+          "morphTargets": 0
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "name": "Riruru bodice lining",
+      "primitives": [
+        {
+          "material": 38,
+          "vertices": 1154,
+          "triangles": 904,
+          "morphTargets": 0
+        }
+      ]
+    }
+  ],
+  "humanoid": [
+    {
+      "bone": "hips",
+      "node": 18,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "leftUpperLeg",
+      "node": 194,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "rightUpperLeg",
+      "node": 181,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "leftLowerLeg",
+      "node": 195,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "rightLowerLeg",
+      "node": 182,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "leftFoot",
+      "node": 196,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "rightFoot",
+      "node": 183,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "spine",
+      "node": 19,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "chest",
+      "node": 20,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "neck",
+      "node": 21,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "head",
+      "node": 22,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "leftShoulder",
+      "node": 132,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "rightShoulder",
+      "node": 87,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "leftUpperArm",
+      "node": 134,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "rightUpperArm",
+      "node": 89,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "leftLowerArm",
+      "node": 143,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "rightLowerArm",
+      "node": 98,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "leftHand",
+      "node": 149,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "rightHand",
+      "node": 104,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "leftEye",
+      "node": 24,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "rightEye",
+      "node": 27,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "jaw",
+      "node": 30,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "leftThumbProximal",
+      "node": 170,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "leftThumbIntermediate",
+      "node": 171,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "leftThumbDistal",
+      "node": 172,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "leftIndexProximal",
+      "node": 165,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "leftIndexIntermediate",
+      "node": 166,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "leftIndexDistal",
+      "node": 167,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "leftMiddleProximal",
+      "node": 161,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "leftMiddleIntermediate",
+      "node": 162,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "leftMiddleDistal",
+      "node": 163,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "leftRingProximal",
+      "node": 157,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "leftRingIntermediate",
+      "node": 158,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "leftRingDistal",
+      "node": 159,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "leftLittleProximal",
+      "node": 153,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "leftLittleIntermediate",
+      "node": 154,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "leftLittleDistal",
+      "node": 155,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "rightThumbProximal",
+      "node": 125,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "rightThumbIntermediate",
+      "node": 126,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "rightThumbDistal",
+      "node": 127,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "rightIndexProximal",
+      "node": 120,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "rightIndexIntermediate",
+      "node": 121,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "rightIndexDistal",
+      "node": 122,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "rightMiddleProximal",
+      "node": 116,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "rightMiddleIntermediate",
+      "node": 117,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "rightMiddleDistal",
+      "node": 118,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "rightRingProximal",
+      "node": 112,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "rightRingIntermediate",
+      "node": 113,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "rightRingDistal",
+      "node": 114,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "rightLittleProximal",
+      "node": 108,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "rightLittleIntermediate",
+      "node": 109,
+      "useDefaultValues": true
+    },
+    {
+      "bone": "rightLittleDistal",
+      "node": 110,
+      "useDefaultValues": true
+    }
+  ],
+  "expressions": [
+    {
+      "name": "Neutral",
+      "preset": "neutral",
+      "binds": 0
+    },
+    {
+      "name": "A",
+      "preset": "a",
+      "binds": 1
+    },
+    {
+      "name": "I",
+      "preset": "i",
+      "binds": 1
+    },
+    {
+      "name": "U",
+      "preset": "u",
+      "binds": 1
+    },
+    {
+      "name": "E",
+      "preset": "e",
+      "binds": 1
+    },
+    {
+      "name": "O",
+      "preset": "o",
+      "binds": 1
+    },
+    {
+      "name": "Blink",
+      "preset": "blink",
+      "binds": 1
+    },
+    {
+      "name": "Joy",
+      "preset": "joy",
+      "binds": 3
+    },
+    {
+      "name": "Angry",
+      "preset": "angry",
+      "binds": 3
+    },
+    {
+      "name": "Sorrow",
+      "preset": "sorrow",
+      "binds": 3
+    },
+    {
+      "name": "Fun",
+      "preset": "fun",
+      "binds": 3
+    },
+    {
+      "name": "LookUp",
+      "preset": "lookup",
+      "binds": 0
+    },
+    {
+      "name": "LookDown",
+      "preset": "lookdown",
+      "binds": 0
+    },
+    {
+      "name": "LookLeft",
+      "preset": "lookleft",
+      "binds": 0
+    },
+    {
+      "name": "LookRight",
+      "preset": "lookright",
+      "binds": 0
+    },
+    {
+      "name": "Blink_L",
+      "preset": "blink_l",
+      "binds": 1
+    },
+    {
+      "name": "Blink_R",
+      "preset": "blink_r",
+      "binds": 1
+    }
+  ],
+  "springChains": 13,
+  "colliderGroups": 24,
+  "equipmentNodes": [
+    {
+      "node": 363,
+      "name": "Riruru formal wardrobe",
+      "slots": {
+        "orchidWardrobe": "formal"
+      }
+    },
+    {
+      "node": 596,
+      "name": "Riruru gothic outfit and boots",
+      "slots": {
+        "orchidWardrobe": "orchid"
+      }
+    },
+    {
+      "node": 829,
+      "name": "Riruru silver bob",
+      "slots": {
+        "orchidHair": "bob"
+      }
+    },
+    {
+      "node": 861,
+      "name": "Riruru canvas sneakers",
+      "slots": {
+        "orchidFootwear": "sneakers"
+      }
+    },
+    {
+      "node": 1171,
+      "name": "Riruru locket",
+      "slots": {
+        "orchidAccessory": "locket"
+      }
+    },
+    {
+      "node": 1172,
+      "name": "Riruru earrings",
+      "slots": {
+        "orchidAccessory": "earrings"
+      }
+    },
+    {
+      "node": 1173,
+      "name": "Riruru rings",
+      "slots": {
+        "orchidAccessory": "rings"
+      }
+    },
+    {
+      "node": 1174,
+      "name": "Riruru bodice lining",
+      "slots": {
+        "orchidWardrobe": "orchid"
+      }
+    },
+    {
+      "node": 1175,
+      "name": "Riruru bodice lining",
+      "slots": {
+        "orchidWardrobe": "orchid"
+      }
+    }
+  ],
+  "metadata": {
+    "allowedUserName": "Everyone",
+    "author": "taramiko, Mitsu, HoYoverse",
+    "commercialUssageName": "Allow",
+    "contactInformation": "discord.gg/0vrm",
+    "licenseName": "Other",
+    "reference": "Shiremide1/Dastezi/SukarettoG/AneCoco/TDA",
+    "sexualUssageName": "Disallow",
+    "texture": 11,
+    "title": "Riruru \u2014 Crimson Orchid",
+    "version": "1.0",
+    "violentUssageName": "Allow",
+    "otherPermissionUrl": "https://hub.vroid.com/license?allowed_to_use_user=everyone&characterization_allowed_user=everyone&corporate_commercial_use=allow&credit=unnecessary&modification=allow&personal_commercial_use=profit&redistribution=disallow&sexual_expression=disallow&version=1&violent_expression=allow",
+    "otherLicenseUrl": "https://hub.vroid.com/license?allowed_to_use_user=everyone&characterization_allowed_user=everyone&corporate_commercial_use=allow&credit=unnecessary&modification=allow&personal_commercial_use=profit&redistribution=disallow&sexual_expression=disallow&version=1&violent_expression=allow"
+  }
+}
