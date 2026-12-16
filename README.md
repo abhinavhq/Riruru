@@ -16,6 +16,10 @@ The [Riruru 3.0 implementation tracker](docs/riruru-3-roadmap.md) records phase-
 
 **Riruru 3.0 status:** Work is in progress. This update adds an optional local AI route and approval before model-generated multi-step plans run. The full brief still needs licensed avatar assets, additional motion and interface work, and testing with the target laptop's microphone, desktop window and optional services. The tracker lists each remaining gate.
 
+**Project Elysium (Riruru 4.0):** Phase 1 is underway. The [master roadmap](docs/ELYSIUM_MASTER_ROADMAP.md), [progress report](docs/ELYSIUM_PROGRESS.md) and [exact next task](docs/NEXT_TASK.md) track the sequential build and its open acceptance criteria.
+
+The current Phase 1 checkpoint passed **103 Python tests, 11 studio JavaScript tests and the headless Edge studio check at mobile and desktop sizes**. Native desktop, real microphone/speaker and sustained graphics performance remain open checks.
+
 ![Riruru — Crimson Noir character studio](docs/riruru-crimson-face.png)
 
 ## Current capabilities
@@ -107,6 +111,10 @@ Prefix each command below with `.\.venv\Scripts\python.exe` or use `uv run`.
 | Purpose | Command |
 |---|---|
 | Avatar editor without speech services or chat credentials | `main.py --studio` |
+| Read-only setup diagnostics | `main.py --doctor` |
+| List audio device availability without recording | `main.py --doctor --doctor-audio` |
+| Check the configured local Ollama model | `main.py --doctor --doctor-services` |
+| Save a local JSON diagnostic report | `main.py --doctor --doctor-report .riruru/diagnostics/doctor.json` |
 | Typed chat with the avatar | `main.py --text --viewer` |
 | Terminal-only typed chat | `main.py --text` |
 | Press Enter to start/stop recording | `main.py --lite --push-to-talk` |
@@ -120,6 +128,8 @@ Prefix each command below with `.\.venv\Scripts\python.exe` or use `uv run`.
 | Optional Gemini native streaming audio | `main.py --lite --live` |
 
 Browser voice playback uses the browser's output device. `--speaker` selects the terminal playback fallback device. `--barge-in` enables spoken interruptions and is best used with headphones.
+
+The doctor exits with an error if a required local check fails. Its default checks do not access audio devices, contact Ollama or write files. It validates the VRM container and core humanoid references; actual rendering, microphone recording and speaker playback still need a live test.
 
 For the transparent desktop companion with the current avatar and local Kokoro voice, run `main.py --lite --tts kokoro --desktop`. Drag its top bar to reposition it; pin, resize, pause the microphone, minimize or open the full studio from the bar. Double-click Riruru to wave. Closing the desktop window also stops the Python voice loop. See the [Mate reference inspection and desktop integration](docs/mate-desktop-integration.md) for the implemented features and limits.
 

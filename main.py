@@ -40,6 +40,10 @@ def main():
     parser.add_argument("--briefing", action="store_true", help="show a morning briefing on startup")
     parser.add_argument("--live", action="store_true", help="use optional Gemini Live native audio (requires GEMINI_API_KEY)")
     parser.add_argument("--offline-ai", action="store_true", help="use local Ollama chat, local transcription and local voice")
+    parser.add_argument("--doctor", action="store_true", help="run read-only setup diagnostics and exit")
+    parser.add_argument("--doctor-audio", action="store_true", help="with --doctor, list audio devices without recording")
+    parser.add_argument("--doctor-services", action="store_true", help="with --doctor, check the configured local Ollama model")
+    parser.add_argument("--doctor-report", metavar="PATH", help="with --doctor, save a JSON report inside the project")
     parser.add_argument("--list-audio", action="store_true", help="list available audio devices")
     parser.add_argument("--mic", type=int, help="input device index from --list-audio")
     parser.add_argument("--speaker", type=int, help="fallback output device index from --list-audio")
@@ -48,6 +52,22 @@ def main():
     listening.add_argument("--push-to-talk", action="store_true", help="use Enter to start and stop recording")
     listening.add_argument("--hotkey", action="store_true", help="hold Ctrl+Space to talk on Windows")
     args = parser.parse_args()
+    if (args.doctor_audio or args.doctor_services or args.doctor_report) and not args.doctor:
+        parser.error("--doctor-audio, --doctor-services and --doctor-report require --doctor.")
+    if args.doctor:
+        from riko import doctor
+        report = doctor.collect(audio=args.doctor_audio, services=args.doctor_services)
+        for check in report['checks']:
+            print(f"[{check['status']}] {check['id']}: {check['detail']}")
+            if check['suggestion']:
+                print(f"  Fix: {check['suggestion']}")
+        if args.doctor_report:
+            try:
+                saved = doctor.write_report(report, args.doctor_report)
+            except ValueError as exc:
+                parser.error(str(exc))
+            print(f"Report saved to {saved}")
+        raise SystemExit(1 if any(check['status'] == 'fail' for check in report['checks']) else 0)
     if args.desktop and importlib.util.find_spec("webview") is None:
         parser.error("Install the desktop extra with uv sync --extra companion --extra desktop.")
     if args.live and (args.text or args.push_to_talk or args.hotkey):
