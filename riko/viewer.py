@@ -132,6 +132,8 @@ class _Handler(SimpleHTTPRequestHandler):
                     from riko.voice_profiles import read
                     data = read()
                 elif self.path == "/api/edge-voices":
+                    if runtime.snapshot()['offlineAI']:
+                        raise ValueError('Offline AI mode blocks cloud voice discovery.')
                     from riko.voice_library import list_edge_voices
                     data = list_edge_voices()
                 elif self.path == "/api/voices":
@@ -203,9 +205,13 @@ class _Handler(SimpleHTTPRequestHandler):
                     from riko.voice_reference import store
                     data = store(body)
                 elif self.path == "/api/voice-design":
+                    if runtime.snapshot()['offlineAI']:
+                        raise ValueError('Offline AI mode blocks cloud voice design.')
                     from riko.voice_design import design
                     data = design(body)
                 elif self.path == "/api/voice-design/save":
+                    if runtime.snapshot()['offlineAI']:
+                        raise ValueError('Offline AI mode blocks cloud voice design.')
                     from riko.voice_design import publish
                     identifier = publish(body)
                     data = {"voice": identifier}

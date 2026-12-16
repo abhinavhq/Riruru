@@ -137,7 +137,7 @@ def research(mode, question, cfg, summarize):
     from riko import web
     from riko.viewer import status
     status("Searching verified sources")
-    if os.getenv("GEMINI_API_KEY") and cfg.get("grounded_search", True):
+    if not cfg.get('offline_ai') and os.getenv("GEMINI_API_KEY") and cfg.get("grounded_search", True):
         from riko import llm
         from google.genai import types
         try:

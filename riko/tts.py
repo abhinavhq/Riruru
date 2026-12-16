@@ -79,6 +79,9 @@ def check(cfg):
 
 def synthesize(text, cfg, *, emotion="neutral"):
     """Return encoded audio without modifying the active conversation clip."""
+    if cfg.get('offline_ai') and cfg['tts'] not in {'windows', 'kokoro'}:
+        from riko.offline_ai import require_local
+        require_local(cfg, 'voice')
     if cfg.get("voice_adapt") is False:
         emotion = "neutral"
     dictionary = cfg.get("pronunciations") or {}

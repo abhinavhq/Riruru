@@ -30,6 +30,7 @@ def status():
         'voiceReferences': len(list((ROOT / '.riruru' / 'reference-audio').glob('*.wav'))),
         'transcriptsEnabled': cognitive.options(runtime.snapshot()['settings'].get('cognitive'))['store_transcripts'],
         'microphonePaused': runtime.muted.is_set(),
+        'offlineAI': runtime.snapshot()['offlineAI'],
         'note': 'Cloud chat or transcription may send voice or text to the configured provider. Browser data is stored separately on this device.',
     }
 

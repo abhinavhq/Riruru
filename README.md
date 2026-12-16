@@ -12,6 +12,10 @@ The project extends [Project Riko](https://github.com/rayenfeng/riko_project). I
 
 The [JOI, Mark LV and Riko feature audit](docs/reference-feature-audit.md) records what is implemented, what needs setup and the remaining differences.
 
+The [Riruru 3.0 implementation tracker](docs/riruru-3-roadmap.md) records phase-by-phase coverage, acceptance gates and asset or hardware blockers from the new transformation brief.
+
+**Riruru 3.0 status:** Work is in progress. This update adds an optional local AI route and approval before model-generated multi-step plans run. The full brief still needs licensed avatar assets, additional motion and interface work, and testing with the target laptop's microphone, desktop window and optional services. The tracker lists each remaining gate.
+
 ![Riruru — Crimson Noir character studio](docs/riruru-crimson-face.png)
 
 ## Current capabilities
@@ -162,8 +166,9 @@ Say or type **Show commands** for the supported command list. These examples ill
 | `Create folder PATH`, `Undo` | Uses a supported file action and its undo history |
 | `Open Task Manager`, `Hardware status` | Opens a supported Windows app or reads system telemetry |
 | `Switch to Soft Cherry`, `Remove blindfold` | Changes the avatar preset or accessory |
+| `Plan and do: create a folder called notes` | Shows the generated steps for review; `Approve plan` runs them, `Cancel plan` discards them |
 
-Controlled browsing uses a separate temporary profile. Handle website consent, login and CAPTCHA screens directly. Unknown website names can fall back to search results. File undo is session-bound, and some system actions require a native confirmation.
+Generated plans expire after five minutes and cannot carry approval into a new session. Controlled browsing uses a separate temporary profile. Handle website consent, login and CAPTCHA screens directly. Unknown website names can fall back to search results. File undo is session-bound, and some system actions require a native confirmation.
 
 The [companion guide](docs/companion-features.md) covers file handling, reminders, phone pairing, messaging, startup tasks and integration-specific limits.
 
@@ -196,6 +201,16 @@ uv sync --extra companion --extra desktop
 | Mate Engine | Installed application, `RIRURU_MATE_ENGINE_EXE`, `--mate-engine` |
 
 Provider model IDs and availability are configurable. Use IDs supported by your account. Voice cloning requires suitable reference audio and rights to use it; a custom anime voice is not bundled.
+
+### Offline AI mode
+
+For local chat, transcription and speech, install Ollama with a text model and set `ollama_model` in `character_config.yaml` to the exact name shown by `ollama list`. Then run:
+
+```powershell
+.\.venv\Scripts\python.exe main.py --lite --offline-ai
+```
+
+Startup checks that Ollama is running and the selected model is installed; if not, it shows how to fix the setup. This selects local Ollama chat, local Faster-Whisper transcription and an installed Windows voice. Use `--tts kokoro` if its optional local package and model are installed. The first Faster-Whisper run may download model files, so prepare those before disconnecting. Cloud chat, recognition and voice providers are rejected in this mode, including cloud voice previews. **Offline AI mode does not block internet access for website searches, news, weather, configured plugins or explicit browser commands.** See the [privacy controls guide](docs/privacy-controls.md).
 
 ## Data and privacy
 

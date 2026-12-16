@@ -266,6 +266,9 @@ def _groq_client(api_key):
 
 
 def transcribe(wav_bytes, cfg):
+    if cfg.get('offline_ai') and cfg['asr'] != 'local':
+        from riko.offline_ai import require_local
+        require_local(cfg, 'transcription')
     if cfg["asr"] == "groq":
         groq = _groq_client(os.getenv("GROQ_API_KEY"))
         language = cfg.get("asr_language")

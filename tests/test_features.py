@@ -79,12 +79,32 @@ class FeatureTests(unittest.TestCase):
         self.assertIsNone(plugins.reply("unmatched", {}))
 
     def test_bounded_plan_uses_real_handlers_and_stops_on_failure(self):
-        result = tasks.reply("do these tasks: save my note", {}, lambda _: json.dumps({
+        preview = tasks.reply("do these tasks: save my note", {}, lambda _: json.dumps({
             "steps": ["write file note.txt containing tea", "move file absent.txt to failed.txt", "create folder skipped"]
         }), lambda text: text)
+        self.assertIn('approve plan', preview)
+        self.assertFalse((self.root / "note.txt").exists())
+        result = tasks.reply('approve plan', {}, None, lambda text: text)
         self.assertTrue((self.root / "note.txt").exists())
         self.assertFalse((self.root / "skipped").exists())
         self.assertIn("couldn't", result)
+
+    def test_plan_cancellation_prevents_generated_file_actions(self):
+        tasks.reply('plan and do: save a note', {}, lambda _: json.dumps({
+            'steps': ['write file never.txt containing secret']
+        }), lambda text: text)
+        self.assertIn('discarded', tasks.reply('cancel plan', {}, None, lambda text: text))
+        self.assertIn('no current plan', tasks.reply('approve plan', {}, None, lambda text: text))
+        self.assertFalse((self.root / 'never.txt').exists())
+
+    def test_plan_approval_expires_without_running_steps(self):
+        with patch.object(tasks, 'monotonic', return_value=100):
+            tasks.reply('run these tasks: create a folder', {}, lambda _: json.dumps({
+                'steps': ['create folder expired']
+            }), lambda text: text)
+        with patch.object(tasks, 'monotonic', return_value=401):
+            self.assertIn('no current plan', tasks.reply('approve plan', {}, None, lambda text: text))
+        self.assertFalse((self.root / 'expired').exists())
 
     def test_avatar_and_topic_commands_use_the_shared_event_state(self):
         self.assertIn("Switching", companion.reply("switch to gothic automata", {}, None))

@@ -37,6 +37,9 @@ _latency = {}
 
 
 def _complete(cfg, messages):
+    if cfg.get('offline_ai') and cfg.get('llm_provider') != 'ollama':
+        from riko.offline_ai import require_local
+        require_local(cfg, 'chat')
     if cfg.get("llm_provider") == "ollama":
         model = cfg.get("ollama_model")
         if not model:

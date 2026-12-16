@@ -163,7 +163,7 @@ export function setupCompanion(dock) {
   async function refreshPrivacy() {
     const data = await call('/api/privacy');
     panel.querySelector('#store-transcripts').checked = data.transcriptsEnabled;
-    privacyStatus.textContent = `Conversations: ${data.counts.conversations}; memories: ${data.counts.memories}; reminders: ${data.counts.reminders}; voice recordings: ${data.voiceReferences}. Microphone ${data.microphonePaused ? 'paused' : 'active'}.`;
+    privacyStatus.textContent = `Conversations: ${data.counts.conversations}; memories: ${data.counts.memories}; reminders: ${data.counts.reminders}; voice recordings: ${data.voiceReferences}. Microphone ${data.microphonePaused ? 'paused' : 'active'}. AI: ${data.offlineAI ? 'local Ollama/Whisper/voice' : 'configured providers'}. Restart with --offline-ai to select local AI; explicit website commands may still use the network.`;
   }
   panel.querySelector('#refresh-privacy').onclick = () => void run(refreshPrivacy);
   panel.querySelector('#save-transcripts').onclick = () => void run(async () => {

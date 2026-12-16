@@ -105,6 +105,8 @@ def configure(cfg):
 
 def settings(values):
     patch = validate(values)
+    if _cfg.get('offline_ai') and patch.get('tts') not in {None, 'windows', 'kokoro'}:
+        raise ValueError('Offline AI mode allows only Windows or Kokoro voice. Restart without --offline-ai for cloud voices.')
     for backend, keys in {"cartesia": ["CARTESIA_API_KEY", "CARTESIA_VOICE_ID"], "fish": ["FISH_API_KEY"]}.items():
         if patch.get("tts") == backend and any(not os.getenv(k) for k in keys):
             raise ValueError("Configure " + ", ".join(keys) + " locally before selecting " + backend + ".")
@@ -194,6 +196,7 @@ def snapshot():
             "name": _cfg.get("assistant_name", "Riruru"),
             "os": platform.system(), "voice": _cfg.get("tts", ""),
             "mode": _cfg.get("runtime_mode", "studio"),
+            "offlineAI": bool(_cfg.get('offline_ai')),
             "services": {name: bool(os.getenv(key)) for name, key in {
                 "groq": "OPENAI_API_KEY", "cerebras": "CEREBRAS_API_KEY",
                 "cartesia": "CARTESIA_API_KEY", "stocks": "ALPHA_VANTAGE_API_KEY",

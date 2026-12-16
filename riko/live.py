@@ -34,6 +34,9 @@ def config(cfg, handle=None):
 
 
 async def run(cfg, stop=None):
+    if cfg.get('offline_ai'):
+        from riko.offline_ai import require_local
+        require_local(cfg, 'live voice')
     if not os.getenv("GEMINI_API_KEY"):
         raise ValueError("Set GEMINI_API_KEY locally to use --live. Normal --lite continues to use Groq.")
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"], http_options={"timeout": 15000})

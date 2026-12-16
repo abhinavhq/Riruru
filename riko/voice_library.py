@@ -36,6 +36,8 @@ def preview(body, state):
     provider = body.get('provider', 'windows')
     if provider not in {'windows', 'edge', 'kokoro'}:
         raise ValueError('Choose Windows, Edge or Kokoro for preview.')
+    if state.get('offlineAI') and provider == 'edge':
+        raise ValueError('Offline AI mode blocks cloud voice previews.')
     if provider == 'kokoro':
         from riko.voice_kokoro import voices as kokoro_voices
         voices = [{'name': v} for v in kokoro_voices()]
@@ -48,5 +50,6 @@ def preview(body, state):
     emotion = body.get('emotion','neutral')
     if emotion not in {'neutral','joy','affection','shyness','excitement','sadness','curiosity','tiredness'}:
         raise ValueError('Unknown preview emotion.')
-    audio = tts.synthesize(text.strip(), {'tts': provider, 'pronunciations':state.get('settings', {}).get('pronunciations', {}), **settings}, emotion=emotion)
+    audio = tts.synthesize(text.strip(), {'tts': provider, 'offline_ai':state.get('offlineAI',False),
+        'pronunciations':state.get('settings', {}).get('pronunciations', {}), **settings}, emotion=emotion)
     return audio, 'audio/mpeg' if provider == 'edge' else 'audio/wav'

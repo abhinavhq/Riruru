@@ -17,7 +17,7 @@ from threading import Event, Thread
 from time import perf_counter
 from urllib.parse import urlencode
 
-from riko import companion, desktop, llm, memory, plugins, runtime
+from riko import companion, desktop, llm, memory, offline_ai, plugins, runtime
 from riko.config import available_avatar, load_config
 
 
@@ -39,6 +39,7 @@ def main():
     parser.add_argument("--desktop", action="store_true", help="open the optional floating desktop avatar window")
     parser.add_argument("--briefing", action="store_true", help="show a morning briefing on startup")
     parser.add_argument("--live", action="store_true", help="use optional Gemini Live native audio (requires GEMINI_API_KEY)")
+    parser.add_argument("--offline-ai", action="store_true", help="use local Ollama chat, local transcription and local voice")
     parser.add_argument("--list-audio", action="store_true", help="list available audio devices")
     parser.add_argument("--mic", type=int, help="input device index from --list-audio")
     parser.add_argument("--speaker", type=int, help="fallback output device index from --list-audio")
@@ -51,6 +52,8 @@ def main():
         parser.error("Install the desktop extra with uv sync --extra companion --extra desktop.")
     if args.live and (args.text or args.push_to_talk or args.hotkey):
         parser.error("--live uses native streaming audio. Use --wake-word to begin it with Hey Riruru.")
+    if args.offline_ai and args.live:
+        parser.error("--offline-ai cannot use Gemini Live.")
     if args.live and not os.getenv("GEMINI_API_KEY"):
         parser.error("Set GEMINI_API_KEY locally to enable --live.")
     if args.studio:
@@ -99,6 +102,12 @@ def main():
     cfg["check_ins"] = args.check_ins or cfg.get("check_ins", False)
     cfg["barge_in"] = args.barge_in
     cfg["watch_games"] = args.watch_games or cfg.get("watch_games", False)
+    if args.offline_ai:
+        try:
+            offline_ai.configure(cfg, asr=args.asr, tts=args.tts, live=args.live)
+            offline_ai.check_model(cfg)
+        except ValueError as exc:
+            parser.error(str(exc))
     runtime.configure(cfg)
     runtime.apply_devices(cfg)
     plugins.discover()
@@ -129,7 +138,7 @@ def main():
         viewer.notify("Morning briefing", companion.briefing(cfg))
 
     if args.text:
-        print(f"Riruru text chat | model: {cfg['model']} | Ctrl+C to exit")
+        print(f"Riruru text chat | model: {cfg.get('ollama_model') if cfg.get('offline_ai') else cfg['model']} | Ctrl+C to exit")
         llm.check(cfg)
         from riko import viewer
 
@@ -169,7 +178,7 @@ def main():
                 print(f"[error] {type(e).__name__}: {e}")
 
     from riko import asr, tts, viewer
-    model_name = cfg.get("gemini_live_model", "gemini-3.1-flash-live-preview") if args.live else cfg["model"]
+    model_name = cfg.get("gemini_live_model", "gemini-3.1-flash-live-preview") if args.live else cfg.get('ollama_model') if cfg.get('offline_ai') else cfg["model"]
     voice_name = "Gemini " + cfg.get("gemini_voice", "Kore") if args.live else cfg["tts"]
     print(f"\n=== Riruru  |  model: {model_name}  |  ears: {cfg['asr']}  |  voice: {voice_name} ===")
     if not args.live:
