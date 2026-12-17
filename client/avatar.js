@@ -8,6 +8,7 @@ import { connectSpeech } from './studio/speech.js';
 import { setupCompanion } from './companion.js';
 import { createBehavior, mountBehaviorStudio } from './behavior.js';
 import { mountDesktopCompanion } from './desktop-companion.js';
+import { createWorld } from './world.js';
 
 const sources = {
   composite: 'models/riruru-composite.vrm',
@@ -84,7 +85,7 @@ export async function startAvatar() {
   let settings = { view: 'full', emotion: 'auto', motion: 'idle', eyeContact: true, lighting: 'studio', background: '#24222b' };
   let fiber, studio, engine;
   let renderedFrames = 0;
-  let room;
+  const world = createWorld(scene, bytes => loader.parseAsync(bytes, ''));
   function resize() {
     const width = Math.max(1, viewport.clientWidth), height = Math.max(1, viewport.clientHeight);
     stage.resize(width, height);
@@ -102,6 +103,7 @@ export async function startAvatar() {
     fiber = await mountScene(canvas, renderer, scene, camera, { width: viewport.clientWidth, height: viewport.clientHeight });
     studio = mountStudio(document.getElementById('studio-root'), {
       catalog, apply: engine.apply, exportModel: engine.exportModel, importWearable: engine.importWearable,
+      importEnvironment: world.importRoom, clearEnvironment: world.clear, worldSnapshot: world.snapshot,
       stage(next) {
         settings = next; stage.apply(settings);
         document.querySelector('#theme-color').value = next.background;
@@ -124,27 +126,9 @@ export async function startAvatar() {
         return item;
       },
       options: () => structuredClone(catalog.slots),
-      async importEnvironment(file) {
-        if (file.size > 32 * 1024 * 1024) throw Error('Choose a room GLB under 32 MB.');
-        const bytes = await file.arrayBuffer();
-        const {unpack, validateAvatar} = await import('./studio/export-model.js');
-        const source = unpack(bytes);
-        validateAvatar(source, 'glb');
-        if (source.json.skins?.length || source.json.extensions?.VRMC_vrm) throw Error('Choose a static room GLB.');
-        const imported = await new GLTFLoader().parseAsync(bytes, '');
-        if (room) {
-          scene.remove(room);
-          room.traverse(node => {
-            node.geometry?.dispose();
-            for (const material of [node.material].flat().filter(Boolean)) {
-              for (const value of Object.values(material)) if (value?.isTexture) value.dispose();
-              material.dispose();
-            }
-          });
-        }
-        room = imported.scene;
-        scene.add(room);
-      },
+      importEnvironment: world.importRoom,
+      clearEnvironment: world.clear,
+      worldSnapshot: world.snapshot,
       equip(slot, option) {
         if (slot === 'accessory') return api.accessorize(option, { enabled: true });
         const look = studio.getAppearance();
@@ -222,7 +206,7 @@ export async function startAvatar() {
     motionBar.append(rotate);document.body.append(motionBar);
     const {mountOrchidStudio}=await import('./orchid-studio.js');
     const orchid=isComposite
-      ? await mountOrchidStudio({gltf,buffer,vrm,stage,settings,performance,speech})
+      ? await mountOrchidStudio({gltf,buffer,vrm,stage,settings,performance,speech,world})
       : {};
     window.RiruruStudio={...orchid,getPreset:()=> 'crimson-orchid',
       setStage:change,getStage:()=>({...settings}),

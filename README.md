@@ -18,9 +18,13 @@ The [Riruru 3.0 implementation tracker](docs/riruru-3-roadmap.md) records phase-
 
 **Project Elysium (Riruru 4.0):** Phase 1 is underway. The [master roadmap](docs/ELYSIUM_MASTER_ROADMAP.md), [progress report](docs/ELYSIUM_PROGRESS.md) and [exact next task](docs/NEXT_TASK.md) track the sequential build and its open acceptance criteria.
 
-The current Phase 1 checkpoint passed **103 Python tests, 11 studio JavaScript tests and the headless Edge studio check at mobile and desktop sizes**. Native desktop, real microphone/speaker and sustained graphics performance remain open checks.
+The current local regression checkpoint passed **113 Python tests and 15 studio JavaScript tests**. The read-only doctor check passed its dependency, configuration, avatar, database and memory checks. Earlier headless Edge checks predate several changes; the current live viewer, native desktop window, microphone/speaker and graphics performance still need verification. See the [Harmony Phase A audit](docs/HARMONY_REPORT.md).
 
-![Riruru — Crimson Noir character studio](docs/riruru-crimson-face.png)
+**Nexus 5.1 status:** an optional paired phone dashboard now has a small [versioned Connect Protocol seed](docs/CONNECT_PROTOCOL.md) for health, state and bounded chat/stop commands. Android, browser extensions, WebSocket synchronization and a public SDK are not implemented; see the [Nexus Phase A report](docs/NEXUS_REPORT.md).
+
+**Genesis 5.2 status:** [Phase A](docs/GENESIS_REPORT.md) added a read-only local VRM/GLB [asset rights inventory](docs/ASSET_LICENSES.md). New character generation, a creative project system and original music/film pipelines are not implemented.
+
+**Harmony 5.4 status:** [Phase A](docs/HARMONY_REPORT.md) repaired a speech interruption race and assembled an evidence-based [feature coverage matrix](docs/FINAL_FEATURE_COVERAGE.md). No production release or complete user journey is claimed.
 
 ## Current capabilities
 
@@ -256,7 +260,7 @@ Optional real-browser integration check, from the project root with Edge install
 uv run --isolated --no-project --python 3.12 --with playwright python tools/verify_companion_browser.py
 ```
 
-The latest checked revision passed **90 Python tests and 11 studio JavaScript tests**. The headless Edge integration check exercised the configured 3D model, outfit changes, VRM export/reimport, PNG capture, Windows speech with mouth movement, expressions, privacy defaults and the floating desktop layout. It used an isolated server and a simulated waiting microphone. External API routes, messaging and system-changing actions are mocked in unit tests; physical devices and account-specific integrations need their own checks.
+The current local run passed **113 Python tests and 15 studio JavaScript tests**. The earlier headless Edge check exercised the model, outfit changes, VRM export/reimport, PNG capture, Windows speech with mouth movement, expressions, privacy defaults and the floating desktop layout, but it predates the latest changes. External API routes, messaging and system-changing actions are mocked in unit tests; physical devices and account-specific integrations need their own checks.
 
 ## Troubleshooting
 

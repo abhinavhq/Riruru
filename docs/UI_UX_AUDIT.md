@@ -1,0 +1,3 @@
+# Harmony UI/UX audit — current evidence
+
+No new screenshot or live browser inspection was obtained in this Phase A pass, so there is no three-iteration visual refinement claim. Earlier [Aesthetica](AESTHETICA_REPORT.md) and [Elysium verification](ELYSIUM_VERIFICATION_REPORT.md) reports record a pre-fix mobile editor overlap and stalled post-fix viewer access. Current UI source includes the local viewer, companion panel, modern studio and Orchid editor; these have distinct control layouts. The privacy panel now exposes saved profile deletion, but its live appearance has not been checked. Visual hierarchy, keyboard access, responsive behavior and navigation need actual browser review.

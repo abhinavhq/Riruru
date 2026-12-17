@@ -34,6 +34,11 @@
       font:14px/1.5 system-ui; text-align:center; }
     #loading button {cursor:pointer; margin:8px auto 0; display:block;}
     .studio-active #media-stage {z-index:4;inset:var(--studio-top-height) var(--studio-inspector-width) calc(var(--studio-sheet-height) + var(--studio-bottom-height)) 0;}
+    @media (max-width:700px) {
+      #hud { top:52px; left:8px; right:8px; gap:5px; font-size:12px; }
+      #hud button, #hud summary, #hud output, #hud label { padding:.35rem .55rem; }
+      #media-stage { inset:145px 8px calc(36dvh + 60px); }
+    }
   </style>
   <script type="importmap">
     {

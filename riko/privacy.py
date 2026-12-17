@@ -8,6 +8,7 @@ from riko.config import ROOT
 TABLES = {
     'conversations': ('turns', 'sessions'),
     'memories': ('facts', 'embeddings', 'cognitive_memories', 'character_development'),
+    'profiles': ('character_profiles',),
     'reminders': ('reminders',),
 }
 

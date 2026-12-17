@@ -30,3 +30,38 @@ test('interrupt cancels an in-flight old clip and resets external visemes', asyn
     assert.equal(interrupted,1);
   }finally{Object.assign(globalThis,original);}
 });
+
+test('interrupt during pending play never reports the stale clip as playing', async()=>{
+  const original={fetch:globalThis.fetch,setTimeout:globalThis.setTimeout,addEventListener:globalThis.addEventListener,AudioContext:globalThis.AudioContext};
+  let resolvePlay,playStarted=false,scheduled=0;
+  const reports=[];
+  const voice={paused:true,addEventListener(){},pause(){this.paused=true;},play(){playStarted=true;return new Promise(resolve=>{resolvePlay=()=>{this.paused=false;resolve();};});}};
+  try{
+    globalThis.addEventListener=()=>{};
+    globalThis.setTimeout=()=>{scheduled++;return 0;};
+    globalThis.AudioContext=class{
+      currentTime=0;sampleRate=48000;destination={};state='running';
+      async resume(){}
+      createAnalyser(){return{fftSize:1024,frequencyBinCount:512,connect(){},getFloatTimeDomainData(a){a.fill(0);},getByteFrequencyData(a){a.fill(0);}};}
+      createMediaElementSource(){return{connect(){}};}
+    };
+    globalThis.fetch=async url=>{
+      if(url==='/next')return{ok:true,json:async()=>({audio:'audio/old.wav',id:'old',visemes:[]})};
+      if(String(url).startsWith('/done?'))reports.push(new URL(url,'http://localhost').searchParams.get('state'));
+      return{ok:true,json:async()=>({})};
+    };
+    // The click starts polling without waiting for the pending play promise.
+    const button={};
+    const active=connectSpeech(voice,button,{greet(){},interrupt(){}},{state:'Listening'});
+    await button.onclick();
+    for(let i=0;!playStarted&&i<10;i++)await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(playStarted,true);
+    active.stop();
+    resolvePlay();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(voice.paused,true);
+    assert.equal(reports.includes('playing'),false);
+    assert.equal(reports.includes('failed'),true);
+    assert.ok(scheduled>=1,'polling must continue after an interrupted play');
+  }finally{Object.assign(globalThis,original);}
+});

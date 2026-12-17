@@ -243,8 +243,56 @@ class FeatureTests(unittest.TestCase):
                 self.assertEqual(caught.exception.code, 403)
                 caught.exception.close()
                 self.assertIn("<svg", remote.details()["qr"])
+                self.assertFalse((self.root / ".riruru" / "remote.key").exists())
+                self.assertFalse((self.root / ".riruru" / "remote.crt").exists())
             finally:
                 remote.stop()
+            self.assertFalse((self.root / ".riruru" / "remote-pair.svg").exists())
+            self.assertFalse(remote.details()["enabled"])
+
+    def test_remote_v1_commands_require_pairing_and_deduplicate_retries(self):
+        from riko import remote
+        from urllib.parse import parse_qs, urlsplit
+        with patch.object(remote, "ROOT", self.root):
+            try:
+                link = remote.start(host="127.0.0.1", port=0)
+                base = link.split("/?")[0]
+                token = parse_qs(urlsplit(link).query)["token"][0]
+                ctx = ssl._create_unverified_context()
+                payload = json.dumps({"version": 1, "id": "request-001", "type": "chat",
+                                      "payload": {"text": "hello riruru"}}).encode()
+                request = urllib.request.Request(base + "/api/v1/command", data=payload,
+                    headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
+                with urllib.request.urlopen(request, context=ctx) as response:
+                    self.assertFalse(json.load(response)["duplicate"])
+                with urllib.request.urlopen(request, context=ctx) as response:
+                    self.assertTrue(json.load(response)["duplicate"])
+                self.assertEqual(runtime.take(), "hello riruru")
+                self.assertIsNone(runtime.take())
+                invalid = urllib.request.Request(base + "/api/v1/command",
+                    data=json.dumps({"version": 2, "id": "request-002", "type": "chat",
+                                     "payload": {"text": "should not run"}}).encode(),
+                    headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
+                with self.assertRaises(urllib.error.HTTPError) as incompatible:
+                    urllib.request.urlopen(invalid, context=ctx)
+                self.assertEqual(incompatible.exception.code, 400)
+                incompatible.exception.close()
+                self.assertIsNone(runtime.take())
+                with self.assertRaises(urllib.error.HTTPError) as caught:
+                    urllib.request.urlopen(base + "/api/v1/health", context=ctx)
+                self.assertEqual(caught.exception.code, 403)
+                caught.exception.close()
+            finally:
+                remote.stop()
+
+    def test_remote_pairing_failure_cleans_temporary_files(self):
+        from riko import remote
+        with patch.object(remote, "ROOT", self.root), patch("qrcode.make", side_effect=RuntimeError("QR failed")):
+            with self.assertRaisesRegex(RuntimeError, "QR failed"):
+                remote.start(host="127.0.0.1", port=0)
+            self.assertFalse(remote.details()["enabled"])
+            for name in ("remote.key", "remote.crt", "remote-pair.svg"):
+                self.assertFalse((self.root / ".riruru" / name).exists())
 
     def test_orchid_color_command_reaches_avatar_controller(self):
         with patch.object(runtime, "avatar") as avatar:
@@ -305,6 +353,18 @@ class FeatureTests(unittest.TestCase):
         make_server.assert_called_once_with('client/models/riruru-composite.vrm')
         open_browser.assert_called_once_with('http://127.0.0.1:8080/?lite=1')
 
+    def test_studio_no_browser_serves_without_launching_browser(self):
+        from unittest.mock import MagicMock
+        server = MagicMock()
+        server.serve_forever.side_effect = KeyboardInterrupt
+        with patch.object(viewer, '_server', return_value=server), \
+                patch('riko.config.load_config', return_value={'vrm_model': 'client/models/riruru-composite.vrm'}), \
+                patch.object(runtime, 'load', return_value={}), patch.object(runtime, 'configure'), \
+                patch('webbrowser.open') as open_browser:
+            viewer.serve_studio(open_browser=False)
+        open_browser.assert_not_called()
+        server.serve_forever.assert_called_once()
+
     def test_desktop_close_exits_voice_loop(self):
         import main as entry
         from riko import asr, tts
@@ -362,6 +422,16 @@ class ControlApiTests(unittest.TestCase):
         runtime.configure({})
         while runtime.take():
             pass
+
+    def test_avatar_route_streams_configured_model(self):
+        payload = b"VRM" + bytes(range(256)) * 8192
+        with tempfile.TemporaryDirectory() as directory:
+            model = Path(directory) / "avatar.vrm"
+            model.write_bytes(payload)
+            with patch.object(viewer, "_avatar", model):
+                with urllib.request.urlopen(self.base + "/avatar.vrm") as response:
+                    self.assertEqual(int(response.headers["Content-Length"]), len(payload))
+                    self.assertEqual(response.read(), payload)
 
     def test_hybrid_input_requires_same_origin_and_does_not_execute_on_http_thread(self):
         data = json.dumps({"text": "current time"}).encode()

@@ -46,10 +46,12 @@ def context(text):
         rows = db.execute("SELECT fact FROM facts ORDER BY saved DESC").fetchall()
         total = db.execute("SELECT COUNT(*) FROM turns").fetchone()[0]
     facts = [row[0] for row in rows]
-    relevant = sorted(
-        facts, key=lambda fact: len(keywords & set(re.findall(r"\b\w{3,}\b", fact.casefold()))),
-        reverse=True,
-    )[:6]
+    scored = [
+        (len(keywords & set(re.findall(r"\b\w{3,}\b", fact.casefold()))), fact)
+        for fact in facts
+    ]
+    relevant = [fact for score, fact in sorted(scored, key=lambda item: item[0], reverse=True)
+                if score > 0][:6]
     from riko import runtime
     if runtime.snapshot()["settings"].get("semantic_memory", False):
         from riko.semantic import recall

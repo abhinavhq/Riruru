@@ -1,5 +1,7 @@
 # Phase 1 security audit
 
+4.5 update: this pass deferred unused service imports for the read-only `--doctor` path. No security vulnerability scan, penetration test, credential-store review or strict offline network-isolation test was run. The existing agent approval and local API controls remain code/test observations, not production security certification. See [OPTIMIZATION_REPORT.md](OPTIMIZATION_REPORT.md). The local-only composite VRM still carries redistribution restrictions.
+
 Scope: code and configuration inspection plus existing automated tests on 16 December 2026. This is not a penetration test.
 
 | Boundary | Observed control | Open verification |

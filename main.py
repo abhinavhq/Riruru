@@ -17,7 +17,11 @@ from threading import Event, Thread
 from time import perf_counter
 from urllib.parse import urlencode
 
-from riko import companion, desktop, llm, memory, offline_ai, plugins, runtime
+# Diagnostics exit before these services are used. Keep imports available when
+# the module is imported by tests, but do not load the voice/agent stack for
+# the standalone read-only doctor command.
+if not (__name__ == '__main__' and '--doctor' in sys.argv):
+    from riko import companion, desktop, llm, memory, offline_ai, plugins, runtime
 from riko.config import available_avatar, load_config
 
 
@@ -79,7 +83,7 @@ def main():
     if args.studio:
         from riko import viewer
 
-        viewer.serve_studio()
+        viewer.serve_studio(open_browser=not args.no_browser)
         return
     if args.hotkey and os.name != "nt":
         parser.error("--hotkey requires Windows.")

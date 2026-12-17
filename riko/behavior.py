@@ -66,7 +66,10 @@ CUES = {
 RESPONSE = dict(happiness='joy', excitement='excitement', pride='pride', gratitude='gratitude',
                 relief='relief', hopefulness='hope', curiosity='curiosity', playfulness='amusement',
                 affection='affection', surprise='surprise', calmness='calm', motivation='hope',
-                confidence='calm', uncertainty='curiosity', confusion='curiosity')
+                confidence='calm', uncertainty='curiosity', confusion='curiosity',
+                sadness='worry', grief='worry', loneliness='worry', anxiety='calm',
+                fear='calm', frustration='calm', anger='calm', stress='calm',
+                disappointment='worry', exhaustion='calm', nervousness='calm')
 GESTURES = {'none', 'nod', 'shake', 'wave', 'shrug', 'think', 'celebrate'}
 GAZES = {'user', 'down', 'up', 'away'}
 
@@ -220,8 +223,8 @@ def react(emotion, cfg, instruction=None):
         # Keep empathy gentle; do not mimic anger or sadness at full intensity.
         if emotion == 'neutral' and _interpretation['emotions']:
             cue = _interpretation['emotions'][0]
-            if cue['confidence'] >= .45:
-                emotion = RESPONSE.get(cue['name'], 'affection')
+            if cue['confidence'] >= .7:
+                emotion = RESPONSE.get(cue['name'], 'neutral')
         amount = (instruction or {}).get('intensity', .55)*opts['responsiveness']*(.7+opts['traits']['emotional_reactivity']*.3)
         _mood = {k: v*(1-amount) for k, v in _mood.items()}
         _mood[emotion] = min(.85, _mood.get(emotion, 0)+amount)

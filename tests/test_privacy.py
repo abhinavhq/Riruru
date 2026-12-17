@@ -29,6 +29,19 @@ class PrivacyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             privacy.erase('../.env')
 
+    def test_saved_personality_profiles_are_counted_and_erasable_separately(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.object(memory, 'DATABASE', root / 'memory.sqlite3'):
+                with memory._database() as db:
+                    db.execute("INSERT INTO facts(fact,saved) VALUES ('likes tea','now')")
+                    db.execute("CREATE TABLE character_profiles(name TEXT PRIMARY KEY, data TEXT)")
+                    db.execute("INSERT INTO character_profiles VALUES ('study','{}')")
+                self.assertEqual(privacy.status()['counts']['profiles'], 1)
+                privacy.erase('profiles')
+                self.assertEqual(privacy.status()['counts']['profiles'], 0)
+                self.assertEqual(privacy.status()['counts']['memories'], 1)
+
 
 if __name__ == '__main__':
     unittest.main()

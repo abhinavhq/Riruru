@@ -18,6 +18,7 @@ export function setupCompanion(dock) {
       <button type="button" id="refresh-privacy">Show local data</button><output id="privacy-status"></output>
       <button type="button" data-erase="conversations">Erase conversations</button>
       <button type="button" data-erase="memories">Erase saved memories</button>
+      <button type="button" data-erase="profiles">Erase saved personality profiles</button>
       <button type="button" data-erase="reminders">Erase reminders</button>
       <button type="button" data-erase="voice-references">Erase voice reference recordings</button>
       <button type="button" id="erase-browser-data">Erase browser looks and wearables</button>
@@ -163,7 +164,7 @@ export function setupCompanion(dock) {
   async function refreshPrivacy() {
     const data = await call('/api/privacy');
     panel.querySelector('#store-transcripts').checked = data.transcriptsEnabled;
-    privacyStatus.textContent = `Conversations: ${data.counts.conversations}; memories: ${data.counts.memories}; reminders: ${data.counts.reminders}; voice recordings: ${data.voiceReferences}. Microphone ${data.microphonePaused ? 'paused' : 'active'}. AI: ${data.offlineAI ? 'local Ollama/Whisper/voice' : 'configured providers'}. Restart with --offline-ai to select local AI; explicit website commands may still use the network.`;
+    privacyStatus.textContent = `Conversations: ${data.counts.conversations}; memories: ${data.counts.memories}; saved personality profiles: ${data.counts.profiles}; reminders: ${data.counts.reminders}; voice recordings: ${data.voiceReferences}. Microphone ${data.microphonePaused ? 'paused' : 'active'}. AI: ${data.offlineAI ? 'local Ollama/Whisper/voice' : 'configured providers'}. Restart with --offline-ai to select local AI; explicit website commands may still use the network.`;
   }
   panel.querySelector('#refresh-privacy').onclick = () => void run(refreshPrivacy);
   panel.querySelector('#save-transcripts').onclick = () => void run(async () => {

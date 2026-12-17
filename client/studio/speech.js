@@ -45,7 +45,10 @@ export function connectSpeech(voice, button, performance, hud) {
         voice.src = audio;
         try {
           await voice.play();
-          await report(id, 'playing');
+          if (revision !== stopRevision || id === cancelledId) {
+            voice.pause();
+            await report(id, 'failed');
+          } else await report(id, 'playing');
         } catch {
           await report(id, 'failed');
         }
@@ -115,6 +118,7 @@ export function connectSpeech(voice, button, performance, hud) {
     performance.interrupt();
     cancelledId=currentId;external=null;timings=[];
     voice.pause();
+    if (currentId) void report(currentId, 'failed');
     for(const node of liveNodes){try{node.stop();}catch{}}
     liveNodes=[];liveEnd=0;
   }

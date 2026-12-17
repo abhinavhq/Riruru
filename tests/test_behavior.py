@@ -27,6 +27,14 @@ class BehaviorTests(unittest.TestCase):
         self.assertEqual({c['name'] for c in found['emotions']}, {'excitement','nervousness'})
         self.assertTrue(all(0 < c['confidence'] < 1 and c['evidence'] for c in found['emotions']))
 
+    def test_uncertain_cues_do_not_drive_character_and_distress_is_not_affection(self):
+        behavior.observe('She is sad', {})
+        self.assertEqual(behavior.react('neutral', {}), 'neutral')
+        behavior.observe("I'm sad", {})
+        self.assertEqual(behavior.react('neutral', {}), 'worry')
+        behavior.observe("I'm frustrated", {})
+        self.assertEqual(behavior.react('neutral', {}), 'calm')
+
     def test_negation_third_person_and_sarcasm_are_not_certain(self):
         self.assertFalse(behavior.recognize("I'm not happy")['emotions'])
         self.assertTrue(behavior.recognize('She is sad')['uncertain'])

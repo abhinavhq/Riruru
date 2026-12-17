@@ -65,6 +65,24 @@ class CommandTests(unittest.TestCase):
             self.assertEqual(alerts, [("Reminder", "drink water")])
             self.assertIn("0 pending", memory.reply("Show reminders"))
 
+    def test_unrelated_private_memory_is_not_injected_into_conversation(self):
+        self.assertIn("remember", memory.reply("Remember that I wear a watch"))
+        self.assertEqual(memory.context("How is the weather?")[2], [])
+        self.assertIn("I wear a watch", memory.context("Tell me about my watch")[2])
+        self.assertIn("I wear a watch", memory.reply("Recall memory about watch"))
+
+    def test_keyword_memory_reaches_model_without_semantic_memory(self):
+        from unittest.mock import Mock
+        complete = Mock(return_value='I remember your watch.')
+        cfg = {'system_prompt': 'Riruru', 'history_file': 'history.json',
+               'text_only': True, 'semantic_memory': False}
+        with patch.object(llm, 'ROOT', Path(self.memory_folder.name)), \
+                patch.object(llm, '_complete', complete):
+            memory.reply('Remember that I wear a watch')
+            llm.respond('What did I say about my watch?', cfg)
+        prompt = complete.call_args.args[1][0]['content']
+        self.assertIn('I wear a watch', prompt)
+
     def test_project_reading_and_timer(self):
         self.assertIn("project files", actions.reply("Find project file README"))
         self.assertEqual(actions.reply("Summarize project file README.md", lambda text: "summary"), "summary")

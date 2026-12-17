@@ -2,6 +2,16 @@
 
 Statuses use the categories in the 4.0 directive. “Tested” means an automated or local check was actually run; it does not imply device or provider verification. Source paths are relative to the repository root. This matrix tracks deliverable groups; detailed requirements remain in the user brief.
 
+Riruru 4.5 update: F01 diagnostics startup was measured before/after import deferral (median 3.560 s / 94.4 MiB versus 0.803 s / 44.4 MiB sampled process-tree RSS). This verifies only the read-only doctor path. F12 production performance and release remain partial; voice/avatar/hardware results are still unavailable. See [OPTIMIZATION_REPORT.md](OPTIMIZATION_REPORT.md).
+
+Riruru 4.4 update: F08 includes a connected static room GLB loader in both studio paths, validated and tested for replace/clear/cancellation. There are 0 bundled rooms, interactive objects, furniture items, fictional activities and pets. Browser rendering and hardware measurements have not passed. See [IMMERSION_REPORT.md](IMMERSION_REPORT.md). F08 remains partial.
+
+Riruru 4.3 update: F07 has 9 tagged bundled hair options, 14 core garments, 3 footwear options and 13 physical accessory options (plus 4 cosmetic accessory-slot options). The local-only composite has a different, smaller set and redistribution restrictions. Its editor now avoids hair geometry work and shader refresh for unrelated edits, but no live post-change screenshot or target GPU benchmark was obtained. See [AESTHETICA_REPORT.md](AESTHETICA_REPORT.md). F07 remains partial.
+
+Audit update, 16 December 2026: 0/12 groups verified end to end on target hardware. F03 memory context had a concrete privacy/grounding defect, now fixed with a regression test. F07 had a verified mobile layout overlap in the real local viewer; the CSS repair is pending post-change visual verification. The previous F02 test count below is a historical Phase 1 result; the current Python count is 104. See [ELYSIUM_VERIFICATION_REPORT.md](ELYSIUM_VERIFICATION_REPORT.md).
+
+Riruru 4.2 follow-up: F03 now includes a tested keyword-memory prompt repair; F04 now rejects low-confidence text cues for mood selection and responds to explicit distress with calm/concern rather than affection. F01's no-browser studio path is repaired. Current Python suite count is 107. See [HUMANIZATION_REPORT.md](HUMANIZATION_REPORT.md). These groups remain partial.
+
 | ID / feature | Phase | Dependencies | Implementation | Frontend | Backend | Tests | Performance | Security | External / blocker | Acceptance criterion | Source |
 |---|---:|---|---|---|---|---|---|---|---|---|---|
 | F01 Setup diagnostics | 1 | Python environment, VRM | Partially implemented | Not started | Implemented | Tested | Not started | Tested | Device behavior unverified | Missing config/assets/database faults reported without mutation; real device and graphics checks remain | `riko/doctor.py`, `main.py`, `tests/test_doctor.py` |

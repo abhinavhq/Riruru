@@ -26,7 +26,7 @@ function pack(doc) {
   result.set(text,20);view.setUint32(20+text.length,binary.length,true);view.setUint32(24+text.length,0x004e4942,true);
   result.set(binary,28+text.length);return result.buffer;
 }
-export async function mountOrchidStudio({gltf,buffer,vrm,stage,settings,performance,speech}) {
+export async function mountOrchidStudio({gltf,buffer,vrm,stage,settings,performance,speech,world}) {
   const source=unpack(buffer), rows=[], originals=new Map();
   gltf.scene.traverse(object=>{
     if(!object.isMesh)return;
@@ -66,7 +66,14 @@ export async function mountOrchidStudio({gltf,buffer,vrm,stage,settings,performa
   const status=document.createElement('p');status.role='status';panel.append(status);document.body.append(panel);
   const select=document.createElement('select');select.setAttribute('aria-label','Editable material');
   const names=[...originals.keys()];
-  for(const index of names)select.add(new Option(source.json.materials[index].name+' · '+index,index));
+  for(const index of names){
+    const raw=source.json.materials[index].name||'';
+    const readable=raw.replace(/_MATCAP.*$/i,'').replace(/\s*\(instance\)/gi,'')
+      .replace(/^\d+[._]+/,'').replace(/_/g,' ').replace(/\s+/g,' ').trim();
+    const option=new Option((readable||'Material')+' · '+index,index);
+    option.title=raw;
+    select.add(option);
+  }
   body.append(select);
   function field(label,input){const row=document.createElement('label');row.style.cssText='display:grid;gap:5px';row.append(document.createTextNode(label),input);body.append(row);return input;}
   const color=field('Color',Object.assign(document.createElement('input'),{type:'color'}));
@@ -77,6 +84,7 @@ export async function mountOrchidStudio({gltf,buffer,vrm,stage,settings,performa
   const headSize=field('Head size',Object.assign(document.createElement('input'),{type:'range',min:'.94',max:'1.06',step:'.01',value:'1'}));
   const isHair=row=>!!row.hair;
   const irisTextures=new Map();
+  let appliedHairLength, appliedHairVolume;
   function neutralIris(row) {
     if(irisTextures.has(row.index))return irisTextures.get(row.index);
     const base=originals.get(row.index), image=base.map?.image;
@@ -93,6 +101,7 @@ export async function mountOrchidStudio({gltf,buffer,vrm,stage,settings,performa
     irisTextures.set(row.index,texture);return texture;
   }
   function apply() {
+    const reshapeHair=appliedHairLength!==look.hairLength||appliedHairVolume!==look.hairVolume;
     const importedSlots=imports.slots(look.imports||[]);
     imports.apply(look.imports||[]);
     for(const row of rows) {
@@ -108,20 +117,29 @@ export async function mountOrchidStudio({gltf,buffer,vrm,stage,settings,performa
         row.material.shadeColorFactor.copy(change.color?new THREE.Color(change.color).multiplyScalar(.65):base.shadeColorFactor);
       }
       if(isHair(row)||/Riruru (Left|Right) Iris/.test(row.material.name)){
-        row.material.map=change.color?(neutralIris(row)||base.map):base.map;
-        if('shadeMultiplyTexture' in row.material)row.material.shadeMultiplyTexture=row.material.map;
-      }
-      row.material.needsUpdate=true;
-      if(isHair(row)){
-        const geometry=row.geometry.clone(), position=geometry.attributes.position;
-        for(let i=0;i<position.count;i++){
-          position.setXYZ(i,position.getX(i)*look.hairVolume,1.62+(position.getY(i)-1.62)*look.hairLength,position.getZ(i)*look.hairVolume);
+        const nextMap=change.color?(neutralIris(row)||base.map):base.map;
+        if(row.material.map!==nextMap||'shadeMultiplyTexture' in row.material&&row.material.shadeMultiplyTexture!==nextMap){
+          row.material.map=nextMap;
+          if('shadeMultiplyTexture' in row.material)row.material.shadeMultiplyTexture=nextMap;
+          row.material.needsUpdate=true;
         }
-        geometry.computeVertexNormals();geometry.computeBoundingSphere();
+      }
+      if(isHair(row)&&reshapeHair){
+        let geometry=row.geometry;
+        if(look.hairLength!==1||look.hairVolume!==1){
+          geometry=row.geometry.clone();
+          const position=geometry.attributes.position;
+          for(let i=0;i<position.count;i++){
+            position.setXYZ(i,position.getX(i)*look.hairVolume,1.62+(position.getY(i)-1.62)*look.hairLength,position.getZ(i)*look.hairVolume);
+          }
+          geometry.computeVertexNormals();geometry.computeBoundingSphere();
+        }
         if(row.object.geometry!==row.geometry)row.object.geometry.dispose();
         row.object.geometry=geometry;
       }
     }
+    appliedHairLength=look.hairLength;
+    appliedHairVolume=look.hairVolume;
     head.scale.copy(headScale).multiplyScalar(look.headSize??1);
     localStorage.setItem(KEY,JSON.stringify(look));
   }
@@ -234,7 +252,7 @@ export async function mountOrchidStudio({gltf,buffer,vrm,stage,settings,performa
   }
   button('Export customized Orchid VRM',async()=>{status.textContent='Validating VRM…';download(await exportModel(),'Riruru-Crimson-Orchid-Custom.vrm');status.textContent='VRM exported and reopened successfully.';});
   try{const saved=localStorage.getItem(KEY);if(saved)look=validate(JSON.parse(saved));apply();}catch(e){status.textContent=e.message;}
-  buildWorkspace({panel,body,status,select,source,vrm,settings,stage,
+  buildWorkspace({panel,body,status,select,source,vrm,settings,stage,world,
     getLook:()=>structuredClone(look),
     setLook:value=>commit(()=>look=validate(structuredClone(value))),
     refresh,

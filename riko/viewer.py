@@ -9,6 +9,7 @@ No page open? The clip plays on your speakers instead.
 """
 import json
 import base64
+import shutil
 import sys
 import threading
 import time
@@ -158,7 +159,22 @@ class _Handler(SimpleHTTPRequestHandler):
         if self.path == "/avatar.vrm":
             if _avatar is None:
                 return self._send(b"{}", "application/json", 404)
-            return self._send(_avatar.read_bytes(), "application/octet-stream")
+            try:
+                source = _avatar.open("rb")
+            except FileNotFoundError:
+                return self._send(b"{}", "application/json", 404)
+            with source:
+                self.send_response(200)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(source.seek(0, 2)))
+                source.seek(0)
+                self.end_headers()
+                try:
+                    shutil.copyfileobj(source, self.wfile, length=1024 * 1024)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass  # A closed avatar tab does not need to keep the server thread alive.
+            return
         if self.path != "/next":
             return super().do_GET()  # the page and the voice clip, from client/
         payload = {"audio": None}
@@ -370,7 +386,7 @@ def _handoff_preview():
         return False
 
 
-def serve_studio():
+def serve_studio(open_browser=True):
     """Run just the editor in the foreground, without initializing voice or AI services."""
     import webbrowser
     from riko.config import available_avatar, load_config
@@ -386,7 +402,8 @@ def serve_studio():
         runtime.configure({"runtime_mode": "studio"})
         url = f"http://{HOST}:{PORT}/?lite=1"
         print(f"[studio] {url}  (Ctrl+C to stop)", flush=True)
-        webbrowser.open(url)
+        if open_browser:
+            webbrowser.open(url)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

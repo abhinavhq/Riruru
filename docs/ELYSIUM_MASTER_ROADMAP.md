@@ -2,6 +2,16 @@
 
 Source: the user-provided Riruru 4.0 directive. Work proceeds in its stated order. The [coverage matrix](FEATURE_COVERAGE_MATRIX.md) records evidence; a phase is complete only when its [acceptance criteria](ACCEPTANCE_CRITERIA.md) pass. Existing Crimson Orchid identity, VRM support and companion commands remain protected requirements.
 
+Riruru 4.5 Optimization adds sequential phases A–J for profiling through release. The [Phase A report](OPTIMIZATION_REPORT.md) documents one measured diagnostics-startup improvement, while core performance and production gates remain open. It does not supersede unfinished Elysium or Immersion acceptance criteria.
+
+The 4.4 Immersion brief splits virtual-world work into subphases A–J. [Phase A's report](IMMERSION_REPORT.md) covers a validated, connected static room import path, not an apartment or interaction system. Its browser/hardware acceptance is still open; later subphases have not started.
+
+The Riruru 4.3 Aesthetica brief refines Phase 5 avatar, fashion, materials and studio quality and Phase 10 graphics performance. The [Aesthetica report](AESTHETICA_REPORT.md) records the current asset inventory and limited editor refinements; the Phase 5 gate remains open pending licensed assets and live visual verification.
+
+The Riruru 4.2 humanization brief refines conversation, simulated emotion, voice, face, eyes, lip sync, movement, interaction, studio and performance within these phases. Its [verification report](HUMANIZATION_REPORT.md) records a first behavior-coordinator repair; it does not advance a phase gate while live viewer and hardware checks remain open.
+
+The latest [functional verification report](ELYSIUM_VERIFICATION_REPORT.md) keeps Phase 1 open: the local suites pass, but physical audio, native window, graphics and real-service acceptance remain unverified. No later phase is accepted on the strength of documentation or controls alone.
+
 | Phase | Scope | Current gate |
 |---|---|---|
 | 1 | Repository audit, Riruru 3.0 gaps, architecture, regression baseline, diagnostics | In progress. Automated baseline and first diagnostics pass; laptop desktop, microphone capture and service checks remain. |

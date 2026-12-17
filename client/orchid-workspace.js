@@ -1,5 +1,5 @@
 /** Category navigation and versioned named looks for the existing Orchid editor. */
-export function buildWorkspace({panel,body,status,select,source,vrm,settings,stage,getLook,setLook,refresh,assets,importAsset}) {
+export function buildWorkspace({panel,body,status,select,source,vrm,settings,stage,world,getLook,setLook,refresh,assets,importAsset}) {
   const style=document.createElement('style');
   style.textContent=`
     #orchid-nav[hidden],#orchid-studio[hidden]{display:none!important}
@@ -11,17 +11,26 @@ export function buildWorkspace({panel,body,status,select,source,vrm,settings,sta
     #orchid-nav button[aria-current=true]{background:#63405c}
     #orchid-studio .orchid-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
     #orchid-studio .orchid-card{padding:10px;border-radius:8px;border:1px solid #72536b;background:#332735;color:#f4deee;text-align:left;overflow-wrap:anywhere}
-    @media(max-width:700px){#orchid-nav{top:95px;width:96px}#orchid-studio{width:min(260px,65vw)!important;top:100px!important}}
+    @media(max-width:700px){
+      #orchid-nav{top:102px;left:8px;right:8px;width:auto;height:42px;max-height:none;display:flex;gap:5px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+      #orchid-nav button{flex:0 0 auto;white-space:nowrap;padding:6px 10px}
+      #orchid-studio{top:auto!important;left:0!important;right:0!important;bottom:52px!important;width:auto!important;max-height:36dvh!important;box-sizing:border-box;border-radius:14px 14px 0 0!important}
+      #classic-motion-bar{left:0!important;right:0!important;bottom:0!important;max-width:none!important;flex-wrap:nowrap!important;overflow-x:auto;padding:5px;background:#201b26e8;box-sizing:border-box}
+      #classic-motion-bar button{flex:0 0 auto;white-space:nowrap}
+      #classic-companion-dock{top:55px!important;right:8px!important;width:min(220px,60vw)!important;max-height:60dvh!important;box-sizing:border-box}
+      #behavior-studio{left:8px;bottom:calc(36dvh + 65px);width:min(290px,calc(100vw - 16px))}
+      #start{bottom:calc(36dvh + 70px);z-index:65}
+    }
   `;document.head.append(style);
   panel.querySelector('summary').textContent='Riruru Studio';
   const search=document.createElement('input');search.placeholder='Find a material or part';search.type='search';body.prepend(search);
   const grid=document.createElement('div');grid.className='orchid-grid';body.insertBefore(grid,select);
   const extras=document.createElement('section');extras.style.cssText='display:grid;gap:10px';body.insertBefore(extras,grid);
   const originalControls=[...body.children].filter(n=>![search,grid,extras].includes(n));
-  const options=[...select.options].map(o=>({id:o.value,label:o.textContent}));
+  const options=[...select.options].map(o=>({id:o.value,label:o.textContent,raw:source.json.materials[Number(o.value)]?.name||''}));
   let category='Character';
   function group(option){
-    const name=option.label;
+    const name=option.raw;
     if(/Hair_Accs|glasses|ornament|rose|hairpin|umou|sha|chintama/i.test(name))return 'Accessories';
     if(/Hair|17\._|18\._sph/i.test(name))return 'Hair';
     if(/Eye|Iris|shirome|matsuge|\.me\b/i.test(name))return 'Eyes';
@@ -40,7 +49,8 @@ export function buildWorkspace({panel,body,status,select,source,vrm,settings,sta
     for(const control of originalControls)control.hidden=!editing;
     search.hidden=grid.hidden=select.hidden=!editing;
     if(editing){
-      const matches=options.filter(o=>(category==='Character'||group(o)===category||['Face','Makeup'].includes(category)&&/men|mayu|kouzetsu|Skin/i.test(o.label))&&o.label.toLowerCase().includes(search.value.toLowerCase()));
+      const query=search.value.toLowerCase();
+      const matches=options.filter(o=>(category==='Character'||group(o)===category||['Face','Makeup'].includes(category)&&/men|mayu|kouzetsu|Skin/i.test(o.raw))&&(o.label.toLowerCase().includes(query)||o.raw.toLowerCase().includes(query)));
       if(matches.length&&!matches.some(o=>o.id===select.value)){select.value=matches[0].id;refresh();}
       for(const option of matches){
         const button=action('Edit '+option.label,()=>{select.value=option.id;refresh();},grid);
@@ -91,6 +101,16 @@ export function buildWorkspace({panel,body,status,select,source,vrm,settings,sta
       const text=document.createElement('p');text.textContent='Additional animation clips need compatible retargeted assets.';extras.append(text);
     }
     if(category==='Environment'){
+      const room=document.createElement('input');room.type='file';room.accept='.glb,model/gltf-binary';room.setAttribute('aria-label','Import static room GLB');
+      room.onchange=async()=>{
+        const file=room.files?.[0];if(!file)return;
+        room.disabled=true;status.textContent='Loading room geometry…';
+        try{const loaded=await world.importRoom(file);status.textContent=`Loaded ${loaded.name}: ${loaded.meshes} meshes.`;}
+        catch(error){status.textContent=error.message;}
+        finally{room.disabled=false;room.value='';}
+      };
+      extras.append(document.createTextNode('Static room GLB, up to 32 MB. Furniture interaction and navigation are not available yet.'),room);
+      action('Clear imported room',()=>{world.clear();status.textContent='Imported room cleared.';});
       for(const lighting of ['studio','moonlight','warm','neutral','sunset','neon','overcast','candlelight'])action(lighting,()=>changeStage({lighting}));
       const color=document.createElement('input');color.type='color';color.value=settings.background; color.oninput=()=>changeStage({background:color.value});extras.append(color);
       for(const quality of ['low','medium','high','ultra'])action(quality+' resolution',()=>changeStage({quality}));

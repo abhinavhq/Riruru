@@ -34,6 +34,8 @@ export interface Bridge {
     file: File,
     info: { slot: string; option: string; bone?: string },
   ): Promise<{ slot: string; option: string; label?: string }>;
+  importEnvironment?(file: File): Promise<{ name: string; meshes: number }>;
+  clearEnvironment?(): void;
   onMount?(): void;
 }
 type History = ReturnType<typeof makeHistory>;
@@ -209,8 +211,10 @@ function Studio({
   const [editing, setEditing] = useState<string>('blindfold'),
     [exportMenu, setExportMenu] = useState(false);
   const [materialSlot,setMaterialSlot]=useState('jacket');
+  const [roomName,setRoomName]=useState('No room imported');
   const importer = useRef<HTMLInputElement>(null),
     wearable = useRef<HTMLInputElement>(null),
+    roomFile = useRef<HTMLInputElement>(null),
     body = useRef<HTMLDivElement>(null),
     exportPanel = useRef<HTMLDivElement>(null);
   const update = (appearance: Appearance) => history.update({ ...look, appearance });
@@ -734,6 +738,22 @@ function Studio({
             )}
             {tab === 'scene' && (
               <>
+                {bridge.importEnvironment && <Section label="Static room geometry">
+                  <p className="st-help">Import a self-contained GLB under 32 MB. Navigation and furniture interactions are not available yet.</p>
+                  <p className="st-help" role="status">{roomName}</p>
+                  <button className="st-action" disabled={!!working} onClick={()=>roomFile.current?.click()}>Import room GLB</button>
+                  <input hidden ref={roomFile} type="file" accept=".glb,model/gltf-binary" onChange={e=>{
+                    const file=e.target.files?.[0];e.target.value='';
+                    if(file)void run('Importing room',async()=>{
+                      const room=await bridge.importEnvironment!(file);
+                      setRoomName(`${room.name} · ${room.meshes} meshes`);
+                      report('Loaded '+room.name+'.');
+                    });
+                  }}/>
+                  <button className="st-action" disabled={roomName==='No room imported'} onClick={()=>{
+                    bridge.clearEnvironment?.();setRoomName('No room imported');report('Imported room cleared.');
+                  }}>Clear imported room</button>
+                </Section>}
                 <Section label="Performance">
                   <Select
                     label="Expression"
