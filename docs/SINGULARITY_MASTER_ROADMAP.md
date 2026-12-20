@@ -1,0 +1,3 @@
+# Singularity 12.0 roadmap
+
+This brief extends the existing Riruru application, but production and live acceptance gates remain open. Priority order: (1) reliable plan failure handling and verified outcomes; (2) visible viewer, physical voice and native Windows tests; (3) local API authentication, plugin isolation and rights-cleared release assets; (4) approved project/workflow persistence with checkpoints and cancellation; (5) scoped agents, knowledge, education, creative and cross-device work only after those dependencies pass. A visual workflow editor, knowledge graph and agent platform are not delivered by this increment.

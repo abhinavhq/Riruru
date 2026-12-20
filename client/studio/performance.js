@@ -9,6 +9,7 @@ const aliases = {
 };
 
 export function createPerformance(vrm, presets, camera, canvas, armAngle, behavior) {
+  const reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   const bones = vrm.humanoid.normalizedHumanBones;
   const bone = name => bones[name]?.node;
   const hips = bone('hips');
@@ -89,7 +90,8 @@ export function createPerformance(vrm, presets, camera, canvas, armAngle, behavi
     elapsed += dt;
     const action=behavior.frame(dt), tuning=action.options, traits=action.traits;
     const state = (elapsed-interruptAt<.8?'listening':stateOverride ?? hud.state ?? '').toLowerCase();
-    const idleGain=tuning.idle*(.5+traits.energy)*(state==='focused'?.35:state==='resting'?.5:1);
+    const calm = reducedMotion?.matches === true;
+    const idleGain=calm?0:tuning.idle*(.5+traits.energy)*(state==='focused'?.35:state==='resting'?.5:1);
     const name = aliases[stage.emotion] ?? stage.emotion;
     const [face, ...offsets] = presets[name] ?? presets.neutral;
     const auto = !name || name === 'auto';
@@ -101,7 +103,7 @@ export function createPerformance(vrm, presets, camera, canvas, armAngle, behavi
     for (let i = 0; i < mood.length; i++) mood[i] = MathUtils.damp(mood[i], posture[i] || 0, 5, dt);
     const greeting = envelope(elapsed - greetAt, 2.6);
     for (const key of Object.keys(facial)) {
-      const micro=(key==='happy'||key==='relaxed')?Math.max(0,Math.sin(elapsed*.83+2))*tuning.micro*.025:0;
+      const micro=!calm&&(key==='happy'||key==='relaxed')?Math.max(0,Math.sin(elapsed*.83+2))*tuning.micro*.025:0;
       const stateWeight=key==='relaxed'?(state==='resting'?.18:state==='relaxed'?.08:0):0;
       facial[key] = MathUtils.damp(facial[key], (target[key] || 0)+micro+stateWeight*tuning.intensity, tuning.transition, dt);
       // Emotional mouth shapes yield to the audio layer while speaking.
@@ -123,7 +125,7 @@ export function createPerformance(vrm, presets, camera, canvas, armAngle, behavi
       extraFace[key]=MathUtils.damp(extraFace[key],weight,tuning.transition,dt);expressions?.setValue(key,extraFace[key]);
     }
     if (elapsed >= nextGlance) {
-      glance = (Math.random() - 0.5) * 0.15;
+      glance = calm?0:(Math.random() - 0.5) * 0.15;
       nextGlance = elapsed + 1.7 + Math.random() * 3.2;
     }
     camera.getWorldPosition(cameraDirection);
@@ -135,13 +137,13 @@ export function createPerformance(vrm, presets, camera, canvas, armAngle, behavi
       const eye = bone(side + 'Eye');
       if (!eye) continue;
       const gazeY=action.gaze==='down'?.12:action.gaze==='up'||state.includes('think')||state==='reflecting'?-.12:0;
-      eye.rotation.x = MathUtils.damp(eye.rotation.x, mood[3]+gazeY + (front ? pointer.y * 0.07 : 0), 10, dt);
+      eye.rotation.x = MathUtils.damp(eye.rotation.x, mood[3]+gazeY + (front && !calm ? pointer.y * 0.07 : 0), 10, dt);
       eye.rotation.y = MathUtils.damp(eye.rotation.y, MathUtils.clamp(mood[2] + glance*idleGain + tracking * .23*tuning.eye_contact
-        +(action.gaze==='away'?.16:0)+ (front ? pointer.x * 0.08*tuning.eye_contact : 0),-.4,.4), 10, dt);
+        +(action.gaze==='away'?.16:0)+ (front && !calm ? pointer.x * 0.08*tuning.eye_contact : 0),-.4,.4), 10, dt);
     }
     const speaking = speech.level > .008;
     lastState=speaking?'speaking':['listening','understanding','thinking','responding','interrupted','reflecting','focused','relaxed','resting'].find(name=>state.includes(name))||'idle';
-    const breath = Math.sin(elapsed * 1.75)*tuning.breathing;
+    const breath = Math.sin(elapsed * 1.75)*tuning.breathing*(calm?.25:1);
     const emphasis=envelope(action.gestureAge,2.4)*tuning.gesture_intensity;
     walk = MathUtils.damp(walk, stage.motion === 'walk' ? 1 : 0, 4, dt);
     sit = MathUtils.damp(sit, stage.motion === 'sit' ? 1 : 0, 4.8, dt);
@@ -161,11 +163,11 @@ export function createPerformance(vrm, presets, camera, canvas, armAngle, behavi
       gestureAt = elapsed;
       gestureSide *= -1;
       gestureDuration = speaking ? 2.2 : 3;
-      gestureStrength = (speaking ? .32 : .08)*tuning.gesture_intensity*(.4+traits.playfulness)*(.75+traits.extraversion*.5)*(1-traits.seriousness*.6);
+      gestureStrength = calm?0:(speaking ? .32 : .08)*tuning.gesture_intensity*(.4+traits.playfulness)*(.75+traits.extraversion*.5)*(1-traits.seriousness*.6);
       nextGesture = elapsed + ((speaking ? 2.9 : 6.5) + Math.random() * 3)/Math.max(.05,tuning.gesture_frequency);
     }
     const gesture = envelope(elapsed - gestureAt, gestureDuration)
-      * gestureStrength * (1 - walk)*(tuning.gesture_frequency>0?1:0);
+      * gestureStrength * (1 - walk)*(tuning.gesture_frequency>0&&!calm?1:0);
     for (const [side, sign] of [['left', 1], ['right', -1]]) {
       const swing = sign * Math.sin(gait) * walk;
       const knee = walk * Math.max(0, -sign * Math.cos(gait)) * 0.49;

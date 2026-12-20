@@ -1,0 +1,9 @@
+# Synapse progress
+
+19 December 2026 update: fixed an existing functional gap in the Response learning panel. Saving **No preference** now removes that category from the prompt, records the change, and allows conflict-aware undo. Focused module and same-origin HTTP tests passed. The full 122 Python tests, 20 Node tests and studio build passed. The visible browser could not be exercised: headless Edge DevTools timed out during navigation, the in-app browser could not reach Windows loopback, and the native Brave window had no monitor available to the computer-use helper. No physical voice or provider test was done. The prior update below is historical evidence, not the current test count.
+
+Updated 17 December 2026. Phase 0 baseline and Phase 1 first slice are partial. Existing Aether and Lumina reports were reviewed. Their actual viewer, avatar motion, physical audio, and integrated-GPU gates remain open. The working tree already contained uncommitted Aether/Lumina changes before this increment; they were preserved.
+
+Implemented: explicit brief/detailed and neutral/occasional-senpai prompt preferences, locally recorded positive/negative feedback, recent change history, conflict-aware rollback, same-origin API, companion controls, and privacy erase. No model training or automatic preference extraction occurred. The UI has not been visually exercised in a live browser; the prior local browser attempt timed out. No provider or physical device was used.
+
+Verification: 117 Python tests passed, including two new learning tests; 15 Node tests passed; `node --check client/companion.js` and `git diff --check` passed. These are automated local checks, not a verified live voice turn or browser UI test. No Synapse performance claim is made because laptop CPU, RAM, GPU, voice timing, and startup were not measured. No commit or push was made.

@@ -64,10 +64,12 @@ proc.on('error', (e) => {
   startupError = e;
 });
 let ws;
+let testFailure;
 async function until(check, limit = 15000) {
   const end = Date.now() + limit;
   while (Date.now() < end) {
     if (startupError) throw startupError;
+    if (proc.exitCode !== null) throw Error('Edge exited before the UI check completed.');
     const v = await check();
     if (v) return v;
     await wait(80);
@@ -82,7 +84,7 @@ try {
       return null;
     }
   });
-  const pages = await (await fetch('http://127.0.0.1:' + port + '/json/list')).json();
+  const pages = await (await fetch('http://127.0.0.1:' + port + '/json/list', {signal:AbortSignal.timeout(5000)})).json();
   ws = new WebSocket(pages.find((p) => p.type === 'page').webSocketDebuggerUrl);
   await once(ws, 'open');
   let seq = 0;
@@ -98,7 +100,14 @@ try {
   const call = (method, params = {}) =>
     new Promise((resolve, reject) => {
       const id = ++seq;
-      pending.set(id, { resolve, reject });
+      const timeout = setTimeout(() => {
+        if (pending.delete(id)) reject(Error('DevTools call timed out: ' + method));
+      }, 30000);
+      timeout.unref();
+      pending.set(id, {
+        resolve: value => { clearTimeout(timeout); resolve(value); },
+        reject: error => { clearTimeout(timeout); reject(error); },
+      });
       ws.send(JSON.stringify({ id, method, params }));
     });
   const evaluate = async (expression) => {
@@ -151,11 +160,21 @@ try {
     await wait(350);
   }
   console.log('Studio controls passed at 442×760 and 1280×820.');
+} catch (error) {
+  testFailure = error;
 } finally {
   if (ws) ws.close();
   if (proc.pid && proc.exitCode === null) {
     const done = once(proc, 'exit');
-    proc.kill();
+    // Edge starts child processes that can hold the isolated profile lock
+    // after the browser parent exits. Stop only the tree launched above.
+    if (process.platform === 'win32') {
+      const killer = spawn('taskkill', ['/PID', String(proc.pid), '/T', '/F'],
+        { windowsHide: true, stdio: 'ignore' });
+      await Promise.race([once(killer, 'exit').catch(() => {}), wait(2500)]);
+      if (killer.exitCode === null) killer.kill();
+    } else proc.kill();
+    if (proc.exitCode === null) proc.kill();
     await Promise.race([done, wait(3000)]);
   }
   server.closeAllConnections();
@@ -165,5 +184,22 @@ try {
     path.dirname(target) === path.resolve(tmpdir()) &&
     path.basename(target).startsWith('riruru-studio-ui-')
   )
-    await rm(target, { recursive: true, force: true, maxRetries: 4, retryDelay: 250 });
+    try {
+      const removed = await Promise.race([
+        rm(target, { recursive: true, force: true, maxRetries: 4, retryDelay: 200 }).then(() => true),
+        wait(3000).then(() => false),
+      ]);
+      if (!removed) console.warn('Browser checks passed; temporary profile cleanup exceeded 3 seconds.');
+    } catch (error) {
+      if (!['EBUSY', 'EPERM'].includes(error.code)) throw error;
+      // A still-closing Edge process may keep the lockfile temporarily.
+      console.warn('Browser checks passed; Windows still holds the temporary profile lock.');
+    }
 }
+// Some Chromium builds keep a DevTools socket alive after the page closes.
+// This is a standalone smoke command, so explicitly release the test process.
+if (testFailure) {
+  console.error(testFailure);
+  process.exit(1);
+}
+process.exit(0);

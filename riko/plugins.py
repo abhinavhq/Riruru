@@ -9,6 +9,17 @@ _skills = []
 _errors = []
 
 
+def configure(enabled=False, folder=None):
+    """Never import executable plugins without an explicit launch opt-in."""
+    if type(enabled) is not bool:
+        raise ValueError('Plugin opt-in must be true or false.')
+    if enabled:
+        return discover(folder)
+    _skills.clear()
+    _errors.clear()
+    return []
+
+
 def discover(folder=None):
     _skills.clear()
     _errors.clear()

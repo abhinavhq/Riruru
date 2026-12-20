@@ -8,6 +8,7 @@ from riko.config import ROOT
 TABLES = {
     'conversations': ('turns', 'sessions'),
     'memories': ('facts', 'embeddings', 'cognitive_memories', 'character_development'),
+    'learning': ('learning_preferences', 'learning_history', 'learning_feedback'),
     'profiles': ('character_profiles',),
     'reminders': ('reminders',),
 }
@@ -26,8 +27,10 @@ def _counts():
 
 
 def status():
+    from riko import activity
     return {
         'counts': _counts(),
+        'activitySaved': activity.STATE.exists(),
         'voiceReferences': len(list((ROOT / '.riruru' / 'reference-audio').glob('*.wav'))),
         'transcriptsEnabled': cognitive.options(runtime.snapshot()['settings'].get('cognitive'))['store_transcripts'],
         'microphonePaused': runtime.muted.is_set(),
@@ -37,9 +40,12 @@ def status():
 
 
 def erase(category):
-    if category not in {*TABLES, 'voice-references'}:
+    if category not in {*TABLES, 'voice-references', 'activity'}:
         raise ValueError('Choose a supported data category.')
-    if category == 'voice-references':
+    if category == 'activity':
+        from riko import activity
+        activity.clear()
+    elif category == 'voice-references':
         folder = ROOT / '.riruru' / 'reference-audio'
         for path in folder.glob('*.wav'):
             path.unlink()

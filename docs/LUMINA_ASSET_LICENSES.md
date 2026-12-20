@@ -1,0 +1,3 @@
+# Lumina asset and license status
+
+No new avatar, room, clothing, sound or animation assets were added in this increment. The current repository rights inventory is [ASSET_LICENSES.md](ASSET_LICENSES.md). The composite VRM remains local-only and excluded from Git; imported third-party VRMs have differing or unknown redistribution signals. `client/studio/assets/ginkgo-barrette.glb` has unknown redistribution rights and keeps public packaging blocked. VRM metadata alone is not proof of rights for every mesh, texture or voice. New Lumina rooms, furniture, garments and effects require source, author, license, modification and redistribution records before bundling.

@@ -1,4 +1,5 @@
 /** Category navigation and versioned named looks for the existing Orchid editor. */
+import {createCharacterCard, parseCharacterCard} from './character-card.js';
 export function buildWorkspace({panel,body,status,select,source,vrm,settings,stage,world,getLook,setLook,refresh,assets,importAsset}) {
   const style=document.createElement('style');
   style.textContent=`
@@ -11,17 +12,22 @@ export function buildWorkspace({panel,body,status,select,source,vrm,settings,sta
     #orchid-nav button[aria-current=true]{background:#63405c}
     #orchid-studio .orchid-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
     #orchid-studio .orchid-card{padding:10px;border-radius:8px;border:1px solid #72536b;background:#332735;color:#f4deee;text-align:left;overflow-wrap:anywhere}
-    @media(max-width:700px){
+    @media(max-width:900px), (max-height:600px){
       #orchid-nav{top:102px;left:8px;right:8px;width:auto;height:42px;max-height:none;display:flex;gap:5px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
       #orchid-nav button{flex:0 0 auto;white-space:nowrap;padding:6px 10px}
       #orchid-studio{top:auto!important;left:0!important;right:0!important;bottom:52px!important;width:auto!important;max-height:36dvh!important;box-sizing:border-box;border-radius:14px 14px 0 0!important}
+      #orchid-studio:not([open]){padding:7px 12px!important;max-height:none!important}
+      body:has(#orchid-studio:not([open])) #start{left:auto;right:12px;bottom:62px;transform:none;font-size:15px}
       #classic-motion-bar{left:0!important;right:0!important;bottom:0!important;max-width:none!important;flex-wrap:nowrap!important;overflow-x:auto;padding:5px;background:#201b26e8;box-sizing:border-box}
       #classic-motion-bar button{flex:0 0 auto;white-space:nowrap}
       #classic-companion-dock{top:55px!important;right:8px!important;width:min(220px,60vw)!important;max-height:60dvh!important;box-sizing:border-box}
-      #behavior-studio{left:8px;bottom:calc(36dvh + 65px);width:min(290px,calc(100vw - 16px))}
+      #behavior-studio{left:8px!important;bottom:calc(36dvh + 65px)!important;width:min(290px,calc(100vw - 16px))!important}
+      body:has(#orchid-studio:not([open])) #behavior-studio{bottom:105px!important;width:max-content!important;max-width:calc(100vw - 16px)!important}
       #start{bottom:calc(36dvh + 70px);z-index:65}
     }
   `;document.head.append(style);
+  // In a compact window, show the character first and keep editing one tap away.
+  if (matchMedia('(max-width:900px), (max-height:600px)').matches) panel.open=false;
   panel.querySelector('summary').textContent='Riruru Studio';
   const search=document.createElement('input');search.placeholder='Find a material or part';search.type='search';body.prepend(search);
   const grid=document.createElement('div');grid.className='orchid-grid';body.insertBefore(grid,select);
@@ -42,7 +48,10 @@ export function buildWorkspace({panel,body,status,select,source,vrm,settings,sta
     const button=document.createElement('button');button.textContent=label;button.className='orchid-card';
     button.onclick=()=>Promise.resolve().then(fn).catch(e=>status.textContent=e.message);target.append(button);return button;
   }
-  function changeStage(value){Object.assign(settings,value);stage.apply(settings);}
+  function changeStage(value){
+    if(value.motion)dispatchEvent(new CustomEvent('riruru:manual-motion',{detail:{motion:value.motion}}));
+    Object.assign(settings,value);stage.apply(settings);
+  }
   function render(){
     extras.replaceChildren();grid.replaceChildren();
     const editing=['Character','Body','Hair','Eyes','Wardrobe','Footwear','Accessories','Face','Makeup'].includes(category);
@@ -164,6 +173,27 @@ export function buildWorkspace({panel,body,status,select,source,vrm,settings,sta
       const rows=read();rows.push({id:crypto.randomUUID(),name:name.value.trim(),version:1,look:getLook(),favorite:false,thumbnail});
       write(rows);render();
     });
+    action('Export appearance card',()=>{
+      const card=createCharacterCard(name.value||'Riruru',getLook());
+      const blob=new Blob([JSON.stringify(card,null,2)],{type:'application/json'});
+      const url=URL.createObjectURL(blob),link=document.createElement('a');
+      link.href=url;link.download='riruru-character-card.json';link.click();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+      status.textContent='Appearance card exported. It contains no memories or credentials.';
+    });
+    const importLabel=document.createElement('label');importLabel.textContent='Import appearance card';
+    const importInput=document.createElement('input');importInput.type='file';importInput.accept='.json,application/json';importInput.setAttribute('aria-label','Import appearance card');
+    importLabel.append(importInput);extras.append(importLabel);
+    importInput.onchange=async()=>{
+      const file=importInput.files?.[0];if(!file)return;
+      try{
+        if(file.size>20000)throw Error('Choose a card under 20 KB.');
+        const card=parseCharacterCard(JSON.parse(await file.text()));
+        setLook(card.appearance);
+        status.textContent='Applied '+card.name+' appearance. Review it before saving.';
+      }catch(error){status.textContent=error.message;}
+      finally{importInput.value='';}
+    };
     for(const row of read()){
       const card=document.createElement('div');card.className='orchid-grid';extras.append(card);
       if(row.thumbnail){const image=document.createElement('img');image.src=row.thumbnail;image.alt=row.name;image.style.cssText='width:100%;max-height:150px;object-fit:contain';card.append(image);}

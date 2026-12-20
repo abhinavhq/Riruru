@@ -10,7 +10,19 @@ export function setupCompanion(dock) {
       <button>Send</button></form>
     <div class="companion-actions"><button id="stop-speech">Stop speech</button><button id="pause-mic">Pause mic</button></div>
     <p id="control-result" role="status"></p><div id="conversation" aria-live="polite" aria-label="Conversation"></div>
+    <details><summary>Avatar activity</summary><p>Optional fictional poses using Riruru's existing motions. Automatic schedule: stand 06–11, walk 11–17, sit otherwise (local time). No background simulation.</p>
+      <label>Pose<select id="activity-pose"><option value="">No activity</option><option value="standing">Standing</option><option value="walking">Walking</option><option value="sitting">Sitting</option></select></label>
+      <button type="button" id="activity-apply">Apply pose</button>
+      <label><input type="checkbox" id="activity-automatic">Automatic local-time poses</label>
+      <button type="button" id="activity-refresh">Refresh activity</button><output id="activity-status"></output></details>
     <details><summary>Memory</summary><button id="refresh-memory">Refresh memories</button><div id="memory-list"></div></details>
+    <details><summary>Response learning</summary><p>Only choices you save affect future replies. Feedback is recorded locally for review; it does not train the AI.</p>
+      <label>Reply length<select id="learn-length"><option value="">No preference</option><option value="brief">Brief</option><option value="detailed">Detailed</option></select></label>
+      <label>How to address you<select id="learn-address"><option value="">No preference</option><option value="neutral">No pet name</option><option value="senpai">Occasional senpai</option></select></label>
+      <button type="button" id="learn-save">Save preferences</button>
+      <label>Feedback note (optional)<input id="learn-note" maxlength="300"></label>
+      <button type="button" id="learn-positive">Helpful</button><button type="button" id="learn-negative">Needs improvement</button>
+      <button type="button" id="learn-refresh">Refresh learning</button><div id="learn-history"></div></details>
     <details><summary>Privacy and local data</summary>
       <p>Cloud chat and speech recognition can send text or audio to your configured providers. Use Pause mic to stop listening. Camera access requires your explicit permission.</p>
       <label><input type="checkbox" id="store-transcripts">Save conversation transcripts on this PC</label>
@@ -19,6 +31,8 @@ export function setupCompanion(dock) {
       <button type="button" data-erase="conversations">Erase conversations</button>
       <button type="button" data-erase="memories">Erase saved memories</button>
       <button type="button" data-erase="profiles">Erase saved personality profiles</button>
+      <button type="button" data-erase="activity">Erase saved avatar activity</button>
+      <button type="button" data-erase="learning">Erase response learning</button>
       <button type="button" data-erase="reminders">Erase reminders</button>
       <button type="button" data-erase="voice-references">Erase voice reference recordings</button>
       <button type="button" id="erase-browser-data">Erase browser looks and wearables</button>
@@ -148,13 +162,62 @@ export function setupCompanion(dock) {
   panel.querySelector('#pause-mic').onclick = () => void run(async () => {
     await call('/api/microphone', { muted: !state?.muted });
   });
+  async function refreshActivity() {
+    const activity = await call('/api/activity');
+    panel.querySelector('#activity-automatic').checked = activity.automatic;
+    panel.querySelector('#activity-pose').value = activity.pose || '';
+    panel.querySelector('#activity-status').textContent = `${activity.pose || 'No activity'}. ${activity.reason}`;
+  }
+  panel.querySelector('#activity-apply').onclick = () => void run(async () => {
+    const pose = panel.querySelector('#activity-pose').value || null;
+    await call('/api/activity', {automatic:false, pose});
+    await refreshActivity();
+  });
+  panel.querySelector('#activity-automatic').onchange = e => void run(async () => {
+    await call('/api/activity', {automatic:e.target.checked});
+    await refreshActivity();
+  });
+  panel.querySelector('#activity-refresh').onclick = () => void run(refreshActivity);
+  void run(refreshActivity);
+  async function refreshLearning() {
+    const data = await call('/api/learning');
+    panel.querySelector('#learn-length').value = data.preferences.length || '';
+    panel.querySelector('#learn-address').value = data.preferences.address || '';
+    const target = panel.querySelector('#learn-history');
+    target.replaceChildren();
+    if (!data.history.length) target.textContent = 'No approved preference changes yet.';
+    for (const row of data.history) {
+      const line = document.createElement('div');
+      line.textContent = `${row.category}: ${row.previous || 'unset'} → ${row.value || 'unset'} (${row.action}) `;
+      if (row.action === 'set') {
+        const undo = document.createElement('button'); undo.type = 'button'; undo.textContent = 'Undo';
+        undo.onclick = () => void run(async () => { await call('/api/learning/rollback', {id:row.id}); await refreshLearning(); });
+        line.append(undo);
+      }
+      target.append(line);
+    }
+    const count = document.createElement('p'); count.textContent = `${data.feedback.length} recent feedback entries saved locally.`; target.append(count);
+  }
+  panel.querySelector('#learn-save').onclick = () => void run(async () => {
+    for (const category of ['length','address']) {
+      const value = panel.querySelector(`#learn-${category}`).value;
+      await call('/api/learning/preference', {category,value:value || null});
+    }
+    await refreshLearning(); result.textContent = 'Approved response preferences saved.';
+  });
+  for (const rating of ['positive','negative']) panel.querySelector(`#learn-${rating}`).onclick = () => void run(async () => {
+    await call('/api/learning/feedback', {rating,note:panel.querySelector('#learn-note').value});
+    panel.querySelector('#learn-note').value = ''; await refreshLearning(); result.textContent = 'Feedback saved locally.';
+  });
+  panel.querySelector('#learn-refresh').onclick = () => void run(refreshLearning);
+  void run(refreshLearning);
   panel.querySelector('#refresh-memory').onclick = () => void run(async () => {
     const rows = await call('/api/memory'), target = panel.querySelector('#memory-list');
     target.replaceChildren();
     if (!rows.length) target.textContent = 'No saved facts yet.';
     for (const row of rows) {
       const line = document.createElement('div'), text = document.createElement('span'), remove = document.createElement('button');
-      text.textContent = row.fact + '\n' + row.saved;
+      text.textContent = row.fact + '\n' + row.saved + ' · ' + (row.source || 'legacy-unknown');
       remove.textContent = 'Forget';
       remove.onclick = () => void run(async () => { await call('/api/memory/delete', { fact: row.fact }); line.remove(); });
       line.append(text, remove); target.append(line);
@@ -164,7 +227,7 @@ export function setupCompanion(dock) {
   async function refreshPrivacy() {
     const data = await call('/api/privacy');
     panel.querySelector('#store-transcripts').checked = data.transcriptsEnabled;
-    privacyStatus.textContent = `Conversations: ${data.counts.conversations}; memories: ${data.counts.memories}; saved personality profiles: ${data.counts.profiles}; reminders: ${data.counts.reminders}; voice recordings: ${data.voiceReferences}. Microphone ${data.microphonePaused ? 'paused' : 'active'}. AI: ${data.offlineAI ? 'local Ollama/Whisper/voice' : 'configured providers'}. Restart with --offline-ai to select local AI; explicit website commands may still use the network.`;
+    privacyStatus.textContent = `Conversations: ${data.counts.conversations}; memories: ${data.counts.memories}; learning records: ${data.counts.learning}; saved personality profiles: ${data.counts.profiles}; reminders: ${data.counts.reminders}; avatar activity saved: ${data.activitySaved ? 'yes' : 'no'}; voice recordings: ${data.voiceReferences}. Microphone ${data.microphonePaused ? 'paused' : 'active'}. AI: ${data.offlineAI ? 'local Ollama/Whisper/voice' : 'configured providers'}. Restart with --offline-ai to select local AI; explicit website commands may still use the network.`;
   }
   panel.querySelector('#refresh-privacy').onclick = () => void run(refreshPrivacy);
   panel.querySelector('#save-transcripts').onclick = () => void run(async () => {
@@ -179,6 +242,8 @@ export function setupCompanion(dock) {
     if (!confirm(`Permanently erase Riruru ${category.replace('-', ' ')} stored on this PC?`)) return;
     await call('/api/privacy/erase', { category });
     await refreshPrivacy();
+    if (category === 'activity') await refreshActivity();
+    if (category === 'learning') await refreshLearning();
     result.textContent = `Erased ${category.replace('-', ' ')} from this PC.`;
   });
   panel.querySelector('#erase-browser-data').onclick = () => void run(async () => {

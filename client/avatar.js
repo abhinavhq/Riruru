@@ -6,6 +6,7 @@ import { createPerformance } from './studio/performance.js';
 import { createStage } from './studio/stage.js';
 import { connectSpeech } from './studio/speech.js';
 import { setupCompanion } from './companion.js';
+import { createCharacterDirector } from './character-director.js';
 import { createBehavior, mountBehaviorStudio } from './behavior.js';
 import { mountDesktopCompanion } from './desktop-companion.js';
 import { createWorld } from './world.js';
@@ -83,6 +84,7 @@ export async function startAvatar() {
   const performance = createPerformance(vrm, moods, camera, canvas, armAngle,behavior);
   const speech = connectSpeech(document.querySelector('#voice'), document.querySelector('#start'), performance, hud);
   let settings = { view: 'full', emotion: 'auto', motion: 'idle', eyeContact: true, lighting: 'studio', background: '#24222b' };
+  let director;
   let fiber, studio, engine;
   let renderedFrames = 0;
   const world = createWorld(scene, bytes => loader.parseAsync(bytes, ''));
@@ -194,7 +196,7 @@ export async function startAvatar() {
     const motionBar = document.createElement('div');
     motionBar.id = 'classic-motion-bar';
     motionBar.style.cssText='position:fixed;bottom:18px;left:12px;z-index:40;display:flex;gap:6px;flex-wrap:wrap;max-width:85vw';
-    const change = update => { Object.assign(settings, update);stage.apply(settings); };
+    const change = update => { if(update.motion)director?.manual(update.motion);Object.assign(settings, update);stage.apply(settings); };
     for (const [label, update] of [['Full body',{view:'full'}],['Face',{view:'portrait'}],['Idle',{motion:'idle'}],['Walk',{motion:'walk'}],['Sit',{motion:'sit'}],['Dance',{motion:'dance'}],['Bow',{motion:'bow'}]]) {
       const button=document.createElement('button');button.textContent=label;
       button.style.cssText='padding:8px;background:#342632;color:white;border:1px solid #ac748e;border-radius:6px';
@@ -245,6 +247,19 @@ export async function startAvatar() {
     });
     dispatchEvent(new CustomEvent('riruru:ready',{detail:window.RiruruStudio}));
   }
+  const voiceElement = document.querySelector('#voice');
+  director = createCharacterDirector(motion => {
+    if(isStudio)window.RiruruStudio.setStage({motion});
+    else{settings.motion=motion;stage.apply(settings);}
+  });
+  addEventListener('riruru:manual-motion',({detail})=>director.manual(detail.motion));
+  addEventListener('riruru:hud', ({detail}) => director.ingest({
+    activity: detail.companion?.activity, status: detail.status,
+    voicePlaying: !voiceElement.paused && !voiceElement.ended
+  }));
+  for (const event of ['play','pause','ended']) voiceElement.addEventListener(event, () =>
+    director.ingest({voicePlaying: !voiceElement.paused && !voiceElement.ended}));
+  window.RiruruCharacterDirector = Object.freeze({snapshot: director.snapshot});
   window.RiruruBehavior={...behavior,performance:performance.diagnostics,stop:speech.stop,
     morphs:()=>{const result=[];vrm.scene.traverse(o=>{if(o.morphTargetInfluences)result.push({name:o.name,weights:[...o.morphTargetInfluences]});});return result;},
     inventory:()=>({expressions:behavior.supported,bones:Object.keys(vrm.humanoid.humanBones),
@@ -299,6 +314,11 @@ export async function startAvatar() {
     }
     const dt = previous < 0 ? .016 : Math.min(.1, (now - previous) / 1000);
     previous = now;
+    const sound = speech.sample();
+    hud.voiceLevel.value = Math.min(1, sound.level > .005 ? sound.level * 6 : hud.micLevel || 0);
+    // A local image/video replaces the canvas; keep audio feedback but suspend
+    // VRM pose, spring physics, camera updates and rendering until it returns.
+    if (hud.mediaVisible) return;
     if(lite && !document.hidden && !renderer.xr.isPresenting){
       performanceSeconds+=dt;performanceFrames++;
       if(performanceSeconds>=4){
@@ -309,14 +329,10 @@ export async function startAvatar() {
       }
     }
     renderedFrames += 1;
-    const sound = speech.sample();
     performance.pose(dt, settings, hud, sound);
-    hud.voiceLevel.value = Math.min(1, sound.level > .005 ? sound.level * 6 : hud.micLevel || 0);
     stage.update(dt);
-    if (!hud.mediaVisible) {
-      if (fiber) fiber.render(now);
-      else renderer.render(scene, camera);
-    }
+    if (fiber) fiber.render(now);
+    else renderer.render(scene, camera);
   }
   renderer.setAnimationLoop(animate);
 }

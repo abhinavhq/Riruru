@@ -84,7 +84,13 @@ def reply(text, cfg, complete, summarize):
         if runtime.interrupt.is_set():
             return f"Stopped after {len(outcomes)} steps, senpai."
         runtime.message("status", f"Step {number}/{len(steps)} — {command}")
-        answer = execute(command, cfg, summarize)
+        try:
+            answer = execute(command, cfg, summarize)
+        except Exception as exc:
+            kind = type(exc).__name__
+            runtime.message('status', f'Step {number} stopped: {kind}')
+            return (f'Stopped at step {number}. Earlier steps with reported results: {len(outcomes)}. '
+                    f'The command failed ({kind}). Review earlier results before retrying.')
         if answer is None:
             runtime.message('status', f'Step {number} stopped: unsupported command')
             return f"Stopped at step {number}. I don't have a command for {command}."

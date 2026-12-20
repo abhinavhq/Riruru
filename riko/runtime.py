@@ -101,6 +101,8 @@ def configure(cfg):
     behavior.configure(cfg)
     from riko import cognitive
     cognitive.configure()
+    from riko import activity
+    activity.configure()
 
 
 def settings(values):
@@ -183,11 +185,13 @@ def snapshot():
     from riko import behavior
     from riko import cognitive
     from riko import senses
+    from riko import activity
     with _lock:
         return {
             "behavior": behavior.snapshot(_cfg),
             "cognitive": cognitive.snapshot(),
             "senses": senses.snapshot(),
+            "activity": activity.snapshot(),
             "messages": list(_messages), "avatar": _avatar,
             "session": _session,
             "settings": {k: _cfg[k] for k in _allowed if k in _cfg},

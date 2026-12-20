@@ -1,0 +1,7 @@
+# Perfection quality report
+
+Updated 17 December 2026. **Partial quality pass.** The prior Infinity release gate remained blocked. The actual Crimson Orchid viewer was loaded in isolated headless Edge without cloud, microphone or camera. The original 748×483 screenshot showed the open right studio panel covering much of the character and overlapping other controls. The compact layout now starts the editor collapsed, uses a horizontal category row and bottom sheet when opened, moves the greeting action clear of the model, and separates the cognitive control from the studio bar. The updated screenshot was inspected. A real wardrobe button changed to the formal mesh and hid the original mesh.
+
+Evidence: local screenshot at `D:/riko_project-main/riko_project-main/.riruru/perfection/real-viewer.png` (ignored from Git); verifier `tools/verify_real_viewer.mjs`. The verifier uses an isolated temporary Edge profile and software rendering, so it does not establish Intel GPU quality or frame rate. It exercises a single configured avatar and one outfit change.
+
+Verification: 117 Python tests passed (8.593 s); 17 Node tests passed (1.990 s); studio TypeScript/build passed; synthetic Edge smoke passed UI assertions at 442×760 and 1280×820 and exited 0; real viewer render/wardrobe check exited 0. `git diff --check` and JavaScript syntax checks passed. Synthetic smoke still reported that temporary profile cleanup exceeded three seconds. No physical audio, native desktop, provider, phone or long-session acceptance was performed. No commit or push was made.

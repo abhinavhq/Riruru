@@ -21,7 +21,8 @@ def _database():
         with connection:
             connection.executescript("""
                 CREATE TABLE IF NOT EXISTS facts (
-                    fact TEXT PRIMARY KEY COLLATE NOCASE, saved TEXT NOT NULL
+                    fact TEXT PRIMARY KEY COLLATE NOCASE, saved TEXT NOT NULL,
+                    source TEXT NOT NULL DEFAULT 'legacy-unknown'
                 );
                 CREATE TABLE IF NOT EXISTS turns (
                     id INTEGER PRIMARY KEY, prompt TEXT NOT NULL, answer TEXT NOT NULL, saved TEXT NOT NULL
@@ -34,6 +35,8 @@ def _database():
                     summary TEXT NOT NULL, consumed INTEGER NOT NULL DEFAULT 0
                 );
             """)
+            if not any(row[1] == "source" for row in connection.execute("PRAGMA table_info(facts)")):
+                connection.execute("ALTER TABLE facts ADD COLUMN source TEXT NOT NULL DEFAULT 'legacy-unknown'")
             yield connection
     finally:
         connection.close()
@@ -63,14 +66,15 @@ def context(text):
     return time_of_day, familiar, relevant
 
 
-def _save_fact(db, fact):
-    db.execute("INSERT OR REPLACE INTO facts VALUES (?,?)", (fact, datetime.now().isoformat()))
+def _save_fact(db, fact, source):
+    db.execute("INSERT OR REPLACE INTO facts(fact,saved,source) VALUES (?,?,?)",
+               (fact, datetime.now().isoformat(), source))
 
 
 def facts():
     with _database() as db:
-        return [{"fact": fact, "saved": saved} for fact, saved in
-                db.execute("SELECT fact,saved FROM facts ORDER BY saved DESC")]
+        return [{"fact": fact, "saved": saved, "source": source} for fact, saved, source in
+                db.execute("SELECT fact,saved,source FROM facts ORDER BY saved DESC")]
 
 
 def forget(fact):
@@ -94,7 +98,7 @@ def record_turn(text, answer):
         preference = re.fullmatch(r"(?:my name is|i (?:like|love|dislike|prefer|usually)) [^.!?]{1,110}[.!]?",
                                   text.strip(), re.I)
         if preference:
-            _save_fact(db, preference[0].rstrip(".!"))
+            _save_fact(db, preference[0].rstrip(".!"), "stated-preference")
 
 
 def start_session():
@@ -143,7 +147,7 @@ def reply(text):
         return None
     with _database() as db:
         if store:
-            _save_fact(db, store[1][:500])
+            _save_fact(db, store[1][:500], "remember-command")
             return "I'll remember that, senpai."
         if recall:
             query = (recall[1] or "").casefold()

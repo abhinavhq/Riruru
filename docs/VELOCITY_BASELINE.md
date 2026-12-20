@@ -1,0 +1,5 @@
+# Velocity baseline
+
+The configured Crimson Orchid VRM was loaded in isolated headless Edge through `tools/verify_real_viewer.mjs` on 18 December 2026. The check uses Edge's software graphics path, not a verified Intel GPU path. It counted 52 humanoid bones and 67,439 rendered triangles. A two-second Lite sample before the change recorded 61 frames (30.3 FPS), 643 ms of DevTools TaskDuration and 16 MiB of JavaScript heap. With a local image replacing the canvas, the old loop still counted 61 avatar frames and used 64 ms of TaskDuration over two seconds. This is one baseline sample, not a statistical estimate.
+
+The existing renderer already caps Lite mode near 30 FPS and adapts resolution when measured FPS is low. It also skips work when `document.hidden`. The media-covered avatar was the bounded waste found in this pass. No CPU package, GPU, shared VRAM, speech, network, battery, cold-start or endurance result was measured. Prior doctor startup data is in [OPTIMIZATION_REPORT.md](OPTIMIZATION_REPORT.md).

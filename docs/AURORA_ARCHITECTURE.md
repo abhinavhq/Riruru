@@ -1,0 +1,5 @@
+# Aurora character coordination architecture
+
+The first `client/character-director.js` slice is a small state machine, not a new animation engine. It consumes existing HUD status, Lumina activity state and the HTML audio element's actual playback state. It calls the existing `RiruruStudio.setStage` API. Speaking/listening/thinking and active playback take priority over an optional walk or sit pose; when the conversation ends, the saved pose returns. With no activity selected, manual stage controls remain untouched. The same path is used in the bundled and Crimson Orchid viewers.
+
+Existing speech (`client/studio/speech.js`), behavior (`client/behavior.js`), stage (`client/studio/stage.js`), backend runtime and privacy systems remain the source of truth. The director currently controls only stage motion. Facial, gaze, camera, gesture and environment arbitration require verified rig capabilities and live observation before integration. Its snapshot is exposed for local diagnostics without private conversation text.

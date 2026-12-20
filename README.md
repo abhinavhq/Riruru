@@ -4,6 +4,24 @@
 
 Riruru combines a Python companion backend with a local browser character studio. Talk to her using **Hey Riruru**, type in companion tools, customize her appearance, and export the selected character as VRM or GLB.
 
+**Current development checkpoint:** The latest Transcendence batch labels saved memories by source and repairs named-browser search follow-ups, live news and crypto request routing, and cloud error handling. A browser search prints a numbered result list; “open first link” opens the first **listed** result in the selected browser. The visible browser order can differ. Cloud transcription or chat connection failures pause hands-free capture after two consecutive errors; a model's invalid tool-call response does not. The local automated suite passed 133 Python and 21 studio JavaScript tests. Physical audio, the live provider journey and public release gates remain open. See [Transcendence progress](docs/TRANSCENDENCE_PROGRESS.md) and its [test report](docs/TRANSCENDENCE_TEST_REPORT.md).
+
+Horizon 10.5 adds local appearance-only character cards in Crimson Orchid Studio's **Saved Looks**. Cards do not carry memories, credentials, permissions, prompts, or imported wearables. This is not a community service or public beta. See the [creator guide](docs/HORIZON_CREATOR_GUIDE.md) and [release gates](docs/HORIZON_RELEASE_GATES.md).
+
+Fortress 10.4 changes plugin startup: Python plugins are disabled by default. Use `--enable-plugins` only for trusted local code; enabled plugins still run in-process. See the [Fortress security audit](docs/FORTRESS_SECURITY_AUDIT.md) for remaining risks.
+
+Launch 10.3 has begun with a fail-closed release preflight. Public packaging is currently blocked by an asset with unknown redistribution rights; no installer or release candidate exists. See the [Launch checklist](docs/LAUNCH_RELEASE_CHECKLIST.md).
+
+Velocity 10.2 begins with a measured Lite-mode refinement: the avatar's pose, physics and rendering pause while local media covers the canvas, then resume when shown. See [Velocity benchmarks](docs/VELOCITY_BENCHMARKS.md) for headless results and target-laptop limits.
+
+Perfection 10.1 is a quality pass. A real headless Edge check now loads the configured VRM and verifies one wardrobe mesh swap; the compact Orchid studio layout was refined after screenshot review. Physical voice and target-laptop performance remain open. See [Perfection quality report](docs/PERFECTION_QUALITY_REPORT.md).
+
+Infinity 10.0 is a consolidation effort, not a stable release. Local regressions and the synthetic studio browser smoke pass; real avatar, audio, hardware and distribution gates remain open. See [Infinity progress](docs/INFINITY_PROGRESS.md) and the [release checklist](docs/INFINITY_RELEASE_CHECKLIST.md).
+
+Aurora 9.0 has begun with a Character Director that pauses optional walk/sit activity while Riruru listens, thinks or speaks, then restores the pose. Live avatar, audio and hardware acceptance remain open; see [Aurora progress](docs/AURORA_PROGRESS.md).
+
+The first Synapse 8.0 increment adds explicit local response preferences, feedback, rollback, and erase controls. It changes prompt instructions, not model weights. The broader roadmap remains in progress; see [Synapse progress](docs/SYNAPSE_PROGRESS.md).
+
 The **Emotion & Behavior Studio** adds simulated moods, personality controls, 55 supported expression blends, native Windows speech timing and opt-in awareness controls. See the [implementation report and limitations](docs/behavior-upgrade.md).
 
 The expanded **Cognitive & Emotion Studio** also includes fictional character preferences, personality profiles, approved memory categories, bounded character development and a validated conversational response protocol. Full transcript storage is now opt-in. See the [cognitive architecture report](docs/cognitive-upgrade.md).
@@ -18,13 +36,17 @@ The [Riruru 3.0 implementation tracker](docs/riruru-3-roadmap.md) records phase-
 
 **Project Elysium (Riruru 4.0):** Phase 1 is underway. The [master roadmap](docs/ELYSIUM_MASTER_ROADMAP.md), [progress report](docs/ELYSIUM_PROGRESS.md) and [exact next task](docs/NEXT_TASK.md) track the sequential build and its open acceptance criteria.
 
-The current local regression checkpoint passed **113 Python tests and 15 studio JavaScript tests**. The read-only doctor check passed its dependency, configuration, avatar, database and memory checks. Earlier headless Edge checks predate several changes; the current live viewer, native desktop window, microphone/speaker and graphics performance still need verification. See the [Harmony Phase A audit](docs/HARMONY_REPORT.md).
+The current local regression checkpoint passed **133 Python tests** (21 studio JavaScript tests passed in the current run). The read-only doctor check passed its dependency, configuration, avatar, database and memory checks. Earlier headless Edge checks predate several changes; the current live viewer, native desktop window, microphone/speaker and graphics performance still need verification. See the [Harmony Phase A audit](docs/HARMONY_REPORT.md).
 
 **Nexus 5.1 status:** an optional paired phone dashboard now has a small [versioned Connect Protocol seed](docs/CONNECT_PROTOCOL.md) for health, state and bounded chat/stop commands. Android, browser extensions, WebSocket synchronization and a public SDK are not implemented; see the [Nexus Phase A report](docs/NEXUS_REPORT.md).
 
 **Genesis 5.2 status:** [Phase A](docs/GENESIS_REPORT.md) added a read-only local VRM/GLB [asset rights inventory](docs/ASSET_LICENSES.md). New character generation, a creative project system and original music/film pipelines are not implemented.
 
 **Harmony 5.4 status:** [Phase A](docs/HARMONY_REPORT.md) repaired a speech interruption race and assembled an evidence-based [feature coverage matrix](docs/FINAL_FEATURE_COVERAGE.md). No production release or complete user journey is claimed.
+
+**Aether 6.0 status:** [Phase 0](docs/AETHER_PROGRESS.md) has a verified local baseline and a [dependency-aware roadmap](docs/AETHER_MASTER_ROADMAP.md). The studio browser smoke passes at mobile and desktop sizes; the actual avatar, physical voice, device sync and release journey still need live verification.
+
+**Lumina 7.0 status:** the first [opt-in avatar activity slice](docs/LUMINA_PROGRESS.md) supports persistent standing, walking and sitting poses with an optional local-time routine. It uses the existing VRM motions; live visual verification and broader virtual-life features remain open.
 
 ## Current capabilities
 
@@ -260,7 +282,7 @@ Optional real-browser integration check, from the project root with Edge install
 uv run --isolated --no-project --python 3.12 --with playwright python tools/verify_companion_browser.py
 ```
 
-The current local run passed **113 Python tests and 15 studio JavaScript tests**. The earlier headless Edge check exercised the model, outfit changes, VRM export/reimport, PNG capture, Windows speech with mouth movement, expressions, privacy defaults and the floating desktop layout, but it predates the latest changes. External API routes, messaging and system-changing actions are mocked in unit tests; physical devices and account-specific integrations need their own checks.
+The current local run passed **133 Python tests** (21 studio JavaScript tests passed in the current run). The earlier headless Edge check exercised the model, outfit changes, VRM export/reimport, PNG capture, Windows speech with mouth movement, expressions, privacy defaults and the floating desktop layout, but it predates the latest changes. External API routes, messaging and system-changing actions are mocked in unit tests; physical devices and account-specific integrations need their own checks.
 
 ## Troubleshooting
 
@@ -270,11 +292,13 @@ The current local run passed **113 Python tests and 15 studio JavaScript tests**
 | Wrong or old appearance | Choose the intended preset. Saved looks restore per browser origin; refresh after updating the project. |
 | Slow response | Close memory-heavy apps, select Low graphics, use Lite mode, and inspect the terminal's transcription/reply/voice timings. |
 | Missing API key or model error | Check `.env`, the selected provider and model access. Studio-only mode does not require chat credentials. |
+| Microphone pauses after cloud connection errors | Two consecutive cloud transcription or chat errors pause hands-free capture. Check the provider/network, then select Resume mic in the viewer or restart Riruru with a configured offline mode. |
 | Windows female voice missing | Install a compatible female Windows desktop speech voice or configure another provider. |
 | Incorrectly transcribed commands | Check the microphone, reduce background noise and choose `--language en`, `hi` or `auto`. |
 | Port 8080 is busy | Close the previous Riruru instance or the other service using that port. |
 | Wearable import rejected | Export a wardrobe-only self-contained GLB bound to Riruru's exact skeleton/rest pose. Follow the studio preparation guide. |
 | YouTube/browser action fails | Check the selected browser, controlled window, website layout and any pending sign-in or consent screen. |
+| Search opened but “first link” is unavailable | Ask “open Brave browser and search Discord”; Riruru prints a numbered result list. Then say “open first result” or “open first link”. The listed results come from the public search feed and may differ from the page order in the browser. |
 
 ## Known limits
 

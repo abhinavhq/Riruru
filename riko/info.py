@@ -96,6 +96,27 @@ def _stock(name):
     return result
 
 
+def _crypto_market():
+    data = _json("https://api.coingecko.com/api/v3/global")["data"]
+    return (f"CoinGecko reports total crypto market value of {data['total_market_cap']['usd']/1e9:,.1f} "
+            f"billion US dollars. Bitcoin dominance is {data['market_cap_percentage']['btc']:.1f} percent.")
+
+
+def _headlines(topic=None, count=1):
+    response = requests.get("https://news.google.com/rss" + ("/search" if topic else ""),
+                            params={"q": topic} if topic else {}, timeout=7)
+    response.raise_for_status()
+    items = ElementTree.fromstring(response.content).findall("./channel/item")[:count]
+    headlines = [item.findtext("title") for item in items if item.findtext("title")]
+    for item in items:
+        print(f'{item.findtext("title")}\n{item.findtext("link")}')
+    if not headlines:
+        return "I couldn't find any headlines, senpai."
+    if count == 1:
+        return headlines[0]
+    return "Here are the top headlines: " + "; ".join(f"{index}. {title}" for index, title in enumerate(headlines, 1))
+
+
 def reply(text, cfg):
     command = re.sub(r"^(?:please |(?:can|could|would) you )", "", text.strip(), flags=re.I).rstrip("?! .")
     lower = command.casefold()
@@ -104,6 +125,18 @@ def reply(text, cfg):
     stock = re.fullmatch(r"(?:stock (?:price )?(?:for )?(.+)|(.+) stock(?: price)?)", command, re.I)
     coin = re.fullmatch(r"(?:price of )?([a-z]+)(?: price)?", lower)
     try:
+        news_top = re.fullmatch(
+            r"(?:check (?:for )?)?(?:the )?latest (.+?) news(?: and)?(?: tell me)?(?: the)? top ([1-5]) (?:ones|stories|headlines)",
+            command, re.I)
+        if news_top:
+            return _headlines(news_top[1], int(news_top[2]))
+        if re.fullmatch(r"(?:check (?:the )?|how (?:is|are) (?:the )?)?"
+                        r"crypto(?:currenc(?:y|ies))?(?: market)?(?: value| prices?)?"
+                        r"(?:,? how (?:is|it's) going)?", lower):
+            return _crypto_market()
+        if re.fullmatch(r"(?:towards|what(?:['’]s| is)|tell me)(?: the)? temperature", command, re.I):
+            city = cfg.get("home_city") or _city_from_connection()
+            return _weather(city) if city else "Tell me a city, like temperature in Mumbai, senpai."
         if weather:
             city = weather[1] or cfg.get("home_city") or _city_from_connection()
             return _weather(city) if city else "Tell me a city, like weather in Mumbai, senpai."
@@ -115,9 +148,7 @@ def reply(text, cfg):
                          include_24hr_change="true")[name]
             return f"{name.title()} is {data['usd']:,.2f} US dollars, with a 24-hour change of {data['usd_24h_change']:+.2f} percent."
         if lower in {"crypto market", "crypto market overview"}:
-            data = _json("https://api.coingecko.com/api/v3/global")["data"]
-            return (f"CoinGecko reports total crypto market value of {data['total_market_cap']['usd']/1e9:,.1f} "
-                    f"billion US dollars. Bitcoin dominance is {data['market_cap_percentage']['btc']:.1f} percent.")
+            return _crypto_market()
         if lower in {"where am i", "my location"}:
             city = _city_from_connection()
             return f"Your connection appears to be near {city}, senpai." if city else "I couldn't estimate your city, senpai."
@@ -140,13 +171,7 @@ def reply(text, cfg):
             r"(?:headlines|(?:google )?news)(?: (?:about|on) (.+)| today)?", command, re.I
         )
         if match:
-            response = requests.get("https://news.google.com/rss" + ("/search" if match[1] else ""),
-                                    params={"q": match[1]} if match[1] else {}, timeout=7)
-            response.raise_for_status()
-            items = ElementTree.fromstring(response.content).findall("./channel/item")[:5]
-            for item in items:
-                print(f'{item.findtext("title")}\n{item.findtext("link")}')
-            return items[0].findtext("title") if items else "I couldn't find any headlines, senpai."
+            return _headlines(match[1])
         match = re.fullmatch(r"(?:play|search for) (.+) (?:on|from) spotify", command, re.I)
         if match:
             return web._open_in("default", "https://open.spotify.com/search/" + requests.utils.quote(match[1], safe=""))

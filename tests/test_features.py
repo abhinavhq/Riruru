@@ -14,7 +14,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from riko import background, companion, files, llm, memory, messaging, plugins, runtime, system_settings, tasks, viewer, web
+from riko import background, companion, files, llm, memory, messaging, plugins, runtime, system_settings, tasks, viewer, web, youtube
 
 
 class FeatureTests(unittest.TestCase):
@@ -106,6 +106,17 @@ class FeatureTests(unittest.TestCase):
             self.assertIn('no current plan', tasks.reply('approve plan', {}, None, lambda text: text))
         self.assertFalse((self.root / 'expired').exists())
 
+    def test_plan_handler_exception_stops_later_steps_without_crashing(self):
+        tasks.reply('run these tasks: test failure', {}, lambda _: json.dumps({
+            'steps': ['first command', 'broken command', 'third command']
+        }), lambda text: text)
+        with patch.object(tasks, 'execute', side_effect=['First result', RuntimeError('private detail')]) as run:
+            result = tasks.reply('approve plan', {}, None, lambda text: text)
+        self.assertEqual(run.call_count, 2)
+        self.assertIn('Stopped at step 2', result)
+        self.assertIn('reported results: 1', result)
+        self.assertNotIn('private detail', result)
+
     def test_avatar_and_topic_commands_use_the_shared_event_state(self):
         self.assertIn("Switching", companion.reply("switch to gothic automata", {}, None))
         self.assertEqual(runtime.snapshot()["avatar"]["value"], "gothic-automata")
@@ -130,15 +141,52 @@ class FeatureTests(unittest.TestCase):
             post.assert_not_called()
 
     def test_compound_browser_request_and_weather_phrasing(self):
-        with patch.object(web, "_open_in", return_value="Opened") as opener:
-            self.assertEqual("Opened", web.reply("open Brave browser and search Discord", None))
+        with patch.object(web, "_open_in", return_value="Opened") as opener, \
+                patch.object(web, "_search", return_value=[("Discord", "https://discord.com", "")]), \
+                patch.object(web, "_last_results", []), patch.object(web, "_preferred_browser", "default"), \
+                patch.object(youtube, "open_window", return_value=None):
+            self.assertIn("search for Discord", web.reply("open Brave browser and search Discord", None))
             self.assertEqual(opener.call_args.args[0], "brave")
             self.assertIn("Discord", opener.call_args.args[1])
+            self.assertIn("discord.com", web.reply("Can you open the first link?", None))
+            opener.assert_called_with("brave", "https://discord.com")
         from riko import info
         with patch.object(info, "_weather", return_value="verified weather"), \
                 patch.object(info, "_city_from_connection", return_value="Bengaluru"):
             for text in ["How's the weather?", "What's the temperature?"]:
                 self.assertEqual(info.reply(text, {}), "verified weather")
+
+    def test_live_information_phrases_from_voice_log(self):
+        from riko import info
+        from unittest.mock import Mock
+        rss = (b'<rss><channel><item><title>Tech one</title><link>https://example.com/one</link></item>'
+               b'<item><title>Tech two</title><link>https://example.com/two</link></item></channel></rss>')
+        response = Mock(content=rss)
+        with patch.object(info.requests, 'get', return_value=response) as get:
+            answer = info.reply('Can you check for the latest tech news and tell me top 5 ones?', {})
+            self.assertIn('Tech one', answer)
+            self.assertIn('Tech two', answer)
+            self.assertEqual(get.call_args.kwargs['params'], {'q': 'tech'})
+        with patch.object(info, '_json', return_value={
+                'data': {'total_market_cap': {'usd': 2_000_000_000_000},
+                         'market_cap_percentage': {'btc': 55}}}):
+            self.assertIn('2,000.0 billion', info.reply("Can you check the cryptocurrencies value, how it's going?", {}))
+        with patch.object(info, '_city_from_connection', return_value='Bengaluru'), \
+                patch.object(info, '_weather', return_value='verified weather') as weather:
+            self.assertEqual(info.reply('towards the temperature', {}), 'verified weather')
+            weather.assert_called_once_with('Bengaluru')
+
+    def test_voice_log_live_requests_reach_information_before_chat_model(self):
+        from riko import info
+        with patch.object(info, '_headlines', return_value='five verified headlines') as news, \
+                patch.object(info, '_crypto_market', return_value='verified market') as market, \
+                patch.object(llm, '_complete', side_effect=AssertionError('chat model must not answer live data')):
+            self.assertEqual(llm._respond('Can you check for the latest tech news and tell me top 5 ones?', {})[0],
+                             'five verified headlines')
+            news.assert_called_once_with('tech', 5)
+            self.assertEqual(llm._respond("Can you check the cryptocurrencies value, how it's going?", {})[0],
+                             'verified market')
+            market.assert_called_once()
 
     def test_live_config_uses_native_audio_and_reconnect_handle(self):
         from riko.live import config
@@ -181,6 +229,18 @@ class FeatureTests(unittest.TestCase):
             self.assertEqual(llm._complete(cfg, []), "hello")
             self.assertEqual(llm._complete(cfg, []), "hello")
             self.assertEqual([call.kwargs["model"] for call in create.call_args_list], ["first", "second", "second"])
+
+    def test_unavailable_provider_tool_returns_spoken_recovery(self):
+        import httpx2
+        from openai import APIStatusError
+        request = httpx2.Request('POST', 'https://example.invalid/chat')
+        response = httpx2.Response(400, request=request)
+        error = APIStatusError('tool_use_failed: Tool choice is none', response=response, body={})
+        with patch.dict(os.environ, {'CEREBRAS_API_KEY': '', 'GEMINI_API_KEY': ''}), \
+                patch.object(llm, '_cooldown', {}), patch.object(llm, '_client') as client:
+            client.return_value.chat.completions.create.side_effect = error
+            answer = llm._complete({'model': 'test', 'fallback_models': []}, [])
+            self.assertIn('unavailable tool', answer)
 
     def test_gemini_text_fallback_prefers_measured_fast_model(self):
         from google import genai

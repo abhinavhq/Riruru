@@ -93,8 +93,9 @@ def briefing(cfg):
 
 
 def context(cfg):
+    preferred_name = f"User's preferred name is {cfg['user_name']}. " if cfg.get('user_name') else ''
     return (f"You are {cfg.get('assistant_name', 'Riruru')}, running on {platform.system()}. "
-            f"User's preferred name is {cfg.get('user_name') or 'senpai'}. "
+            f"{preferred_name}"
             f"Personality mode is {cfg.get('personality', 'warm')}. "
             "Use the configured personality with the user's current mood. "
             "Available actions include app/browser control, files with undo, notes, reminders, "

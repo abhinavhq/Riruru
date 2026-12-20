@@ -368,7 +368,7 @@ def reply(user_text, summarize):
                 break
             target = target[:destination.start()].strip()
     if action in _OPEN_ACTIONS or action in {'read', 'summarize', 'scrape'} or action.startswith('extract'):
-        result = re.fullmatch(r'(?:the )?(?:result (\d+|[a-z]+)|(first|second|third|fourth|fifth) result)',
+        result = re.fullmatch(r'(?:the )?(?:(?:result|link) (\d+|[a-z]+)|(first|second|third|fourth|fifth) (?:result|link))',
                               target.lower())
         if result:
             number = result[1] or result[2]
@@ -383,7 +383,26 @@ def reply(user_text, summarize):
         query = target + (' latest news' if action.startswith('news ') else suffix.get(action, ''))
         if browser or engine or action == 'google':
             engine = engine or 'google'
-            return _open_in(browser or _preferred_browser, _search_url(engine, query))
+            selected_browser = browser or _preferred_browser
+            opened = _open_in(selected_browser, _search_url(engine, query))
+            if opened.startswith('Opened'):
+                if browser:
+                    _preferred_browser = browser
+                try:
+                    _last_results[:] = _search(query)
+                except requests.RequestException:
+                    _last_results.clear()
+                if _last_results:
+                    from riko import runtime
+                    runtime.message('source', '\n'.join(
+                        f'{i}. {title}\n{url}' for i, (title, url, _) in enumerate(_last_results, 1)))
+                    for i, (title, url, _) in enumerate(_last_results, 1):
+                        print(f'{i}. {title}\n   {url}')
+                label = 'your browser' if selected_browser == 'default' else selected_browser.title()
+                return (f'Opened a search for {target} in {label}, senpai. '
+                        + ('I listed results in the terminal; say open first result.' if _last_results
+                           else 'I could not retrieve a result list to open by number.'))
+            return opened
         results_url = _search_url('bing', query)
         try:
             results = _search(query)

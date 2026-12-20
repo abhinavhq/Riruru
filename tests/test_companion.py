@@ -101,7 +101,7 @@ class CommandTests(unittest.TestCase):
             self.assertIn("example.com in Firefox", web.reply("Open first result in Firefox", None))
             opener.assert_called_with("firefox", "https://example.com")
             self.assertIn("extracted", web.reply("Extract the text from result one", None))
-            self.assertEqual(web.reply("Search for tea on Bing in Edge", None), "Opened")
+            self.assertIn("Opened a search for tea", web.reply("Search for tea on Bing in Edge", None))
             opener.assert_called_with("edge", "https://www.bing.com/search?q=tea")
         web._preferred_browser = "default"
         with patch.object(viewer, "display") as display:
@@ -138,6 +138,7 @@ class CommandTests(unittest.TestCase):
         with patch.object(web, "_preferred_browser", "default"), \
                 patch.object(web, "last_search_query", None), \
                 patch.object(web, "_open_in", return_value="Opened") as launch, \
+                patch.object(web, "_search", return_value=[]), \
                 patch.object(youtube, "open_window", return_value=None):
             for phrase, url in [
                 ("Open YouTube and Brave browser", "https://www.youtube.com"),

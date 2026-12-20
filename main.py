@@ -25,6 +25,31 @@ if not (__name__ == '__main__' and '--doctor' in sys.argv):
 from riko.config import available_avatar, load_config
 
 
+class CloudErrorGuard:
+    """Stop hands-free capture after repeated cloud chat/transcription failures."""
+    def __init__(self, limit=2):
+        self.limit = limit
+        self.count = 0
+
+    def reset(self):
+        self.count = 0
+
+    def failed(self, phase, cfg, error):
+        if phase not in {"input", "reply"} or (phase == "input" and cfg.get("asr") != "groq") or cfg.get("offline_ai"):
+            self.reset()
+            return False
+        from openai import APIConnectionError, APITimeoutError, APIStatusError
+        transient = isinstance(error, (APIConnectionError, APITimeoutError)) or (
+            isinstance(error, APIStatusError) and
+            (error.status_code in {408, 429} or error.status_code >= 500)
+        )
+        if not transient:
+            self.reset()
+            return False
+        self.count += 1
+        return self.count >= self.limit
+
+
 def main():
     parser = argparse.ArgumentParser(description="Talk to Riruru.")
     parser.add_argument("--text", action="store_true", help="type and read replies without loading voice models")
@@ -35,6 +60,7 @@ def main():
     parser.add_argument("--watch-games", action="store_true", help="show a HUD notice when supported games start or stop")
     parser.add_argument("--barge-in", action="store_true", help="interrupt speech with the microphone, for headset use")
     parser.add_argument("--mate-engine", action="store_true", help="launch a configured Mate Engine installation")
+    parser.add_argument("--enable-plugins", action="store_true", help="explicitly run local Python plugins in-process (trusted code only)")
     parser.add_argument("--lite", action="store_true", help="reduce CPU and memory use on Windows")
     parser.add_argument("--full", action="store_true", help="override lite_default for full rendering and configured speech services")
     parser.add_argument("--studio", action="store_true", help="open the local avatar studio without speech services")
@@ -134,7 +160,7 @@ def main():
             parser.error(str(exc))
     runtime.configure(cfg)
     runtime.apply_devices(cfg)
-    plugins.discover()
+    plugins.configure(args.enable_plugins)
     atexit.register(memory.start_session())
     if lite_mode:
         cfg["vrm_model"] = cfg.get("lite_vrm_model", cfg["vrm_model"])
@@ -241,6 +267,7 @@ def main():
 
     awake = False
     interruption = None
+    cloud_errors = CloudErrorGuard()
     while not stop.is_set():
         try:
             io_phase = "input"
@@ -310,11 +337,13 @@ def main():
             else:
                 if text.casefold().strip(" .!?") in {"exit riruru", "quit riruru", "goodbye riruru"}:
                     raise EOFError
+                io_phase = "reply"
                 answer, emotion = llm.respond(text, cfg)
             answered = perf_counter()
             print(f"Riruru: {answer}")
             runtime.message("assistant", answer)
             companion.spoken(answer)
+            cloud_errors.reset()
             viewer.status("Speaking", emotion)
             io_phase = "output"
 
@@ -342,6 +371,13 @@ def main():
                 sd.default.device[1 if io_phase == "output" else 0] = -1
                 print("[audio] Selected device failed. Falling back to the system default.")
             print(f"[error] {type(e).__name__}: {e}")
+            if cfg["wake_word"] and cloud_errors.failed(io_phase, cfg, e):
+                runtime.muted.set()
+                awake = False
+                viewer.status("Microphone paused: cloud service unavailable")
+                print("[network] Repeated cloud errors paused the microphone. "
+                      "Resume mic in the viewer after the service returns, or restart in a configured offline mode.")
+                cloud_errors.reset()
     print("\n[desktop] Window closed; Riruru stopped.")
 
 

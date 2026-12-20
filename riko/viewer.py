@@ -117,11 +117,17 @@ class _Handler(SimpleHTTPRequestHandler):
                          "notification": _notification, "voiceStop": _voice_stop,
                          "companion": runtime.snapshot()}
             return self._send(json.dumps(state).encode(), "application/json")
-        if self.path in {"/api/state", "/api/memory", "/api/privacy", "/api/devices", "/api/hardware", "/api/remote", "/api/voices", "/api/edge-voices", "/api/kokoro-voices", "/api/voice-profiles",'/api/cognitive'}:
+        if self.path in {"/api/state", "/api/memory", "/api/privacy", "/api/activity", "/api/learning", "/api/devices", "/api/hardware", "/api/remote", "/api/voices", "/api/edge-voices", "/api/kokoro-voices", "/api/voice-profiles",'/api/cognitive'}:
             try:
                 if self.path == '/api/privacy':
                     from riko import privacy
                     data = privacy.status()
+                elif self.path == '/api/activity':
+                    from riko import activity
+                    data = activity.snapshot()
+                elif self.path == '/api/learning':
+                    from riko import learning
+                    data = learning.snapshot()
                 elif self.path == '/api/cognitive':
                     from riko import cognitive
                     data={'current':cognitive.snapshot(),'settings':cognitive.options(runtime.snapshot()['settings'].get('cognitive')),
@@ -251,6 +257,15 @@ class _Handler(SimpleHTTPRequestHandler):
                 elif self.path == '/api/privacy/erase':
                     from riko import privacy
                     data = privacy.erase(body.get('category'))
+                elif self.path == '/api/activity':
+                    from riko import activity
+                    data = activity.update(body)
+                elif self.path.startswith('/api/learning/'):
+                    from riko import learning
+                    if self.path == '/api/learning/preference': data = learning.set_preference(body.get('category'), body.get('value'))
+                    elif self.path == '/api/learning/feedback': data = learning.record_feedback(body.get('rating'), body.get('note', ''))
+                    elif self.path == '/api/learning/rollback': data = learning.rollback(body.get('id'))
+                    else: raise ValueError('Unknown learning action.')
                 elif self.path == '/api/capture':
                     from riko import senses
                     data=senses.capture(body)
@@ -476,7 +491,11 @@ def play(wav_path, interrupt=None):
                 _clip = None
     if (interrupt is not None and interrupt.is_set()) or runtime.interrupt.is_set():
         return
-    print("[viewer] avatar audio unavailable, playing on speakers")
+    if time.monotonic() - _page_last_seen >= 5:
+        print(f"[viewer] avatar page is not requesting audio. Open http://{HOST}:{PORT}/?lite=1 "
+              "and click Greet Riruru; playing on speakers for now")
+    else:
+        print("[viewer] avatar audio playback did not complete; playing on speakers")
     data, sample_rate = sf.read(wav_path)
     sd.play(data, sample_rate)
     if interrupt is not None:

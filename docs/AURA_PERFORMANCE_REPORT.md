@@ -1,0 +1,5 @@
+# Aura performance baseline
+
+Environment: Windows 11 development checkout, configured VRM, headless Edge with `--disable-gpu`, isolated temporary profile, 2-second sample. The real-viewer check reported 52 humanoid bones, 67,439 triangles, 60 frames / 2.01 seconds (29.8 FPS), approximately 663 ms main-thread task time and 13 MiB JS heap at the sample point. While local media covered the avatar it reported zero avatar frames; after closing media the avatar resumed. These figures are one short software-rendered sample, not an Intel GPU or long-session benchmark.
+
+`main.py --doctor` passed core dependencies, configuration, VRM references and SQLite quick check and reported 3.7 GiB RAM available at that moment. It did not record audio, load a cloud model, or benchmark graphics. Required next measurements: visible laptop FPS/frame time and GPU use, process-tree CPU/RAM, startup, idle/background use, microphone-to-first-audio, interruption, and a 15-minute session with power mode and provider recorded.

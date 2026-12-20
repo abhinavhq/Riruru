@@ -1,0 +1,5 @@
+# Horizon progress
+
+2026-12-18: Audited the current local-first editor, saved looks, release gates, and rights inventory. Added version 1 appearance-only card creation, validation, export and import to Crimson Orchid Saved Looks. Added focused tests for round-trip, prohibited fields, version rejection, dependency rejection, and invalid values. No community, marketplace, creator accounts, remote sync, payments, or public beta were implemented.
+
+Verification: 122 Python tests, 20 Node tests, studio build, and synthetic browser checks at 442×760 and 1280×820 passed. The real configured avatar in headless Edge rendered 52 humanoid bones and 67,439 triangles; the check switched wardrobe meshes and imported a local appearance card successfully. Its 2-second sample was 30.8 FPS with the GPU disabled, so this is not an Intel GPU benchmark. The saved screenshot is `.riruru/perfection/real-viewer.png`. Visible native window, export download, physical audio, and hardware checks remain open. Earlier phase claims are not reclassified as verified by this increment.
