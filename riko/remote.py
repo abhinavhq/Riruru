@@ -1,5 +1,6 @@
 """Explicitly enabled HTTPS phone dashboard with per-launch bearer pairing."""
 import ipaddress
+import hashlib
 import json
 import re
 import secrets
@@ -69,7 +70,7 @@ def start(host=None, port=8443):
         if ipaddress.ip_address(address).is_loopback and not host:
             raise ValueError("A LAN address is unavailable. Connect your PC and phone to the same network.")
         token = secrets.token_urlsafe(32)
-        seen = set()
+        seen = {}
         seen_order = []
         seen_lock = threading.Lock()
         class Handler(BaseHTTPRequestHandler):
@@ -116,6 +117,13 @@ def start(host=None, port=8443):
             def do_POST(self):
                 if not self.authorized():
                     return self.send(b'{"error":"Pairing required."}', 403)
+                origin = self.headers.get("Origin")
+                expected = f"https://{address}:{self.server.server_port}"
+                bearer = secrets.compare_digest(self.headers.get("Authorization", ""), "Bearer " + token)
+                if ((origin is not None and origin != expected) or
+                        (origin is None and not bearer) or
+                        self.headers.get_content_type() != "application/json"):
+                    return self.send(b'{"error":"Use the paired Riruru controls."}', 403)
                 try:
                     size = int(self.headers.get("Content-Length", "0"))
                     if not 0 < size < 20000:
@@ -134,17 +142,22 @@ def start(host=None, port=8443):
                         text = data["payload"].get("text")
                         if action == "chat" and (not isinstance(text, str) or not text.strip() or len(text) > 4000):
                             raise ValueError("Enter a command between 1 and 4000 characters.")
+                        canonical = json.dumps({'type': action, 'payload': data['payload']},
+                                               sort_keys=True, separators=(',', ':'))
+                        signature = hashlib.sha256(canonical.encode('utf-8')).digest()
                         with seen_lock:
                             if identifier in seen:
+                                if seen[identifier] != signature:
+                                    return self.send(b'{"error":"Command id was already used for a different request."}', 409)
                                 return self.send(b'{"version":1,"accepted":true,"duplicate":true}')
                             if action == "chat":
                                 runtime.submit(text)
                             else:
                                 runtime.interrupt.set()
-                            seen.add(identifier)
+                            seen[identifier] = signature
                             seen_order.append(identifier)
                             if len(seen_order) > 256:
-                                seen.remove(seen_order.pop(0))
+                                seen.pop(seen_order.pop(0), None)
                         return self.send(b'{"version":1,"accepted":true,"duplicate":false}')
                     if self.path == "/chat":
                         runtime.submit(data.get("text"))
@@ -165,6 +178,8 @@ def start(host=None, port=8443):
             ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             ctx.minimum_version = ssl.TLSVersion.TLSv1_2
             ctx.load_cert_chain(cert, key)
+            der = ssl.PEM_cert_to_DER_cert(cert.read_text(encoding="ascii"))
+            server.fingerprint = ':'.join(f'{value:02X}' for value in hashlib.sha256(der).digest())
             server.socket = ctx.wrap_socket(server.socket, server_side=True)
         except Exception:
             server.server_close()
@@ -206,5 +221,5 @@ def details():
     with _lock:
         if not _server:
             return {"enabled": False}
-        return {"enabled": True, "url": _url,
+        return {"enabled": True, "url": _url, "certificateSha256": _server.fingerprint,
                 "qr": (ROOT / ".riruru" / "remote-pair.svg").read_text(encoding="utf-8")}

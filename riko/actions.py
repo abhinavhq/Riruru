@@ -100,6 +100,9 @@ def reply(user_text, summarize=None):
                   "  Weather in Mumbai | Bitcoin price | Headlines | Directions to Mumbai Airport\n"
                   "  Remember that I like tea | Recall memory about tea | Show reminders\n"
                   "  Remind me to drink water in ten minutes | What game am I playing\n"
+                  "  Create project Riruru | Add project task Check readme to Riruru\n"
+                  "  Set project task 1 operation inspect project file README.md | Run project task 1\n"
+                  "  Resume project task 1 | Project report Riruru\n"
                   "  Open Spotify | Volume down | New tab | Show emotions\n"
                   "  Open wikipedia.org | Scrape https://example.com")
             return "I can check your laptop, open apps, remember notes, set timers, and use the web. The terminal has examples, senpai."

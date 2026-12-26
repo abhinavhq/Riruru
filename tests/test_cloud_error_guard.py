@@ -34,3 +34,11 @@ class CloudErrorGuardTests(unittest.TestCase):
         bad_request = APIStatusError('Tool choice is none, but model called a tool', response=response, body={})
         self.assertFalse(guard.failed('reply', {'asr': 'groq'}, bad_request))
         self.assertEqual(guard.count, 0)
+
+    def test_chat_wrapper_preserves_transient_failure_classification(self):
+        guard = CloudErrorGuard()
+        try:
+            raise RuntimeError('chat models unavailable') from connection_error()
+        except RuntimeError as wrapped:
+            self.assertFalse(guard.failed('reply', {'asr': 'groq'}, wrapped))
+            self.assertTrue(guard.failed('reply', {'asr': 'groq'}, wrapped))

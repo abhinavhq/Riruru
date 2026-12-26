@@ -64,12 +64,10 @@ def autostart(enabled):
 
 def deliver(identifier):
     from riko import memory
-    with memory._database() as db:
-        rows = db.execute("DELETE FROM reminders WHERE id=? AND due<=? RETURNING message",
-                          (identifier, datetime.now().timestamp() + 1)).fetchall()
-    if rows and os.name == "nt":
+    messages = memory.claim_due_reminders(identifier=identifier)
+    if messages and os.name == "nt":
         import ctypes
-        ctypes.windll.user32.MessageBoxW(None, rows[0][0], "Riruru reminder", 0x10040)
+        ctypes.windll.user32.MessageBoxW(None, messages[0], "Riruru reminder", 0x10040)
     cancel(identifier)
 
 

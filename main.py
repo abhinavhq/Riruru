@@ -20,7 +20,7 @@ from urllib.parse import urlencode
 # Diagnostics exit before these services are used. Keep imports available when
 # the module is imported by tests, but do not load the voice/agent stack for
 # the standalone read-only doctor command.
-if not (__name__ == '__main__' and '--doctor' in sys.argv):
+if not (__name__ == '__main__' and ('--doctor' in sys.argv or '--alpha-acceptance' in sys.argv)):
     from riko import companion, desktop, llm, memory, offline_ai, plugins, runtime
 from riko.config import available_avatar, load_config
 
@@ -39,10 +39,17 @@ class CloudErrorGuard:
             self.reset()
             return False
         from openai import APIConnectionError, APITimeoutError, APIStatusError
-        transient = isinstance(error, (APIConnectionError, APITimeoutError)) or (
-            isinstance(error, APIStatusError) and
-            (error.status_code in {408, 429} or error.status_code >= 500)
-        )
+        transient = False
+        seen = set()
+        while error is not None and id(error) not in seen:
+            seen.add(id(error))
+            if isinstance(error, (APIConnectionError, APITimeoutError)) or (
+                isinstance(error, APIStatusError) and
+                (error.status_code in {408, 429} or error.status_code >= 500)
+            ):
+                transient = True
+                break
+            error = error.__cause__
         if not transient:
             self.reset()
             return False
@@ -72,8 +79,13 @@ def main():
     parser.add_argument("--offline-ai", action="store_true", help="use local Ollama chat, local transcription and local voice")
     parser.add_argument("--doctor", action="store_true", help="run read-only setup diagnostics and exit")
     parser.add_argument("--doctor-audio", action="store_true", help="with --doctor, list audio devices without recording")
+    parser.add_argument("--doctor-mic-test", action="store_true", help="with --doctor, capture 0.5 seconds from the default mic and discard it")
+    parser.add_argument("--doctor-speaker-test", action="store_true", help="with --doctor, send 0.5 seconds of silence to the default speaker")
     parser.add_argument("--doctor-services", action="store_true", help="with --doctor, check the configured local Ollama model")
+    parser.add_argument("--doctor-viewer", action="store_true", help="with --doctor, test an ephemeral local viewer HTTP endpoint")
     parser.add_argument("--doctor-report", metavar="PATH", help="with --doctor, save a JSON report inside the project")
+    parser.add_argument("--alpha-acceptance", action="store_true", help="guide a physical Alpha acceptance session")
+    parser.add_argument("--alpha-report", metavar="PATH", help="with --alpha-acceptance, save a redacted JSON result inside the project")
     parser.add_argument("--list-audio", action="store_true", help="list available audio devices")
     parser.add_argument("--mic", type=int, help="input device index from --list-audio")
     parser.add_argument("--speaker", type=int, help="fallback output device index from --list-audio")
@@ -82,11 +94,24 @@ def main():
     listening.add_argument("--push-to-talk", action="store_true", help="use Enter to start and stop recording")
     listening.add_argument("--hotkey", action="store_true", help="hold Ctrl+Space to talk on Windows")
     args = parser.parse_args()
-    if (args.doctor_audio or args.doctor_services or args.doctor_report) and not args.doctor:
-        parser.error("--doctor-audio, --doctor-services and --doctor-report require --doctor.")
+    if args.alpha_report and not args.alpha_acceptance:
+        parser.error('--alpha-report requires --alpha-acceptance.')
+    if args.alpha_acceptance:
+        if args.doctor:
+            parser.error('--alpha-acceptance cannot run with --doctor.')
+        from riko import alpha_acceptance
+        try:
+            alpha_acceptance.run(report_path=args.alpha_report)
+        except ValueError as exc:
+            parser.error(str(exc))
+        return
+    if (args.doctor_audio or args.doctor_mic_test or args.doctor_speaker_test or args.doctor_services or args.doctor_viewer or args.doctor_report) and not args.doctor:
+        parser.error("--doctor-audio, --doctor-mic-test, --doctor-speaker-test, --doctor-services, --doctor-viewer and --doctor-report require --doctor.")
     if args.doctor:
         from riko import doctor
-        report = doctor.collect(audio=args.doctor_audio, services=args.doctor_services)
+        report = doctor.collect(audio=args.doctor_audio, services=args.doctor_services,
+                                viewer_http=args.doctor_viewer, microphone_capture=args.doctor_mic_test,
+                                speaker_stream=args.doctor_speaker_test)
         for check in report['checks']:
             print(f"[{check['status']}] {check['id']}: {check['detail']}")
             if check['suggestion']:
@@ -171,9 +196,9 @@ def main():
     ui_mode = args.viewer or args.desktop
 
     if not args.text or ui_mode:
-        viewer.start(cfg)
+        session_token = viewer.start(cfg)
         viewer.status("Starting Riruru")
-        query = urlencode({"lite": int(lite_mode)})
+        query = urlencode({"lite": int(lite_mode), **({"session": session_token} if isinstance(session_token, str) and session_token else {})})
         url = f"http://{viewer.HOST}:{viewer.PORT}/?{query}"
         if args.desktop:
             child = subprocess.Popen([sys.executable, "-m", "riko.window", url],
@@ -263,11 +288,13 @@ def main():
         return
     if lite_mode:
         print(f"[lite] {cfg['asr']} transcription | {cfg['tts']} voice")
-        print(f"[lite] Open http://{viewer.HOST}:{viewer.PORT}/?lite=1 and click Greet Riruru")
+        print('[lite] Open the private [avatar] URL printed above and click Greet Riruru')
 
     awake = False
     interruption = None
     cloud_errors = CloudErrorGuard()
+    input_errors = 0
+    pause_reason = None
     while not stop.is_set():
         try:
             io_phase = "input"
@@ -276,9 +303,12 @@ def main():
             if stop.is_set():
                 break
             if (runtime.muted.is_set() or runtime.media_audio.is_set()) and not text:
-                viewer.status("Microphone paused for video sound" if runtime.media_audio.is_set() else "Microphone paused")
+                viewer.status("Microphone paused for video sound" if runtime.media_audio.is_set()
+                              else pause_reason or "Microphone paused")
                 stop.wait(.1)
                 continue
+            if not runtime.muted.is_set():
+                pause_reason = None
             if text:
                 recording = None
             elif cfg["wake_word"]:
@@ -321,6 +351,7 @@ def main():
             if not text:
                 print("(heard nothing, try again)")
                 continue
+            input_errors = 0
             print(f"You:  {text}")
             if companion.is_echo(text):
                 print("[asr] Ignored a repeat of Riruru's recent speech.")
@@ -371,13 +402,27 @@ def main():
                 sd.default.device[1 if io_phase == "output" else 0] = -1
                 print("[audio] Selected device failed. Falling back to the system default.")
             print(f"[error] {type(e).__name__}: {e}")
-            if cfg["wake_word"] and cloud_errors.failed(io_phase, cfg, e):
+            viewer.status("Request failed; ready to retry")
+            cloud_pause = cfg["wake_word"] and cloud_errors.failed(io_phase, cfg, e)
+            if io_phase == "input":
+                awake = False
+                input_errors += 1
+            if cloud_pause:
                 runtime.muted.set()
                 awake = False
-                viewer.status("Microphone paused: cloud service unavailable")
+                pause_reason = "Microphone paused: cloud service unavailable"
+                viewer.status(pause_reason)
                 print("[network] Repeated cloud errors paused the microphone. "
                       "Resume mic in the viewer after the service returns, or restart in a configured offline mode.")
                 cloud_errors.reset()
+                input_errors = 0
+            elif cfg["wake_word"] and io_phase == "input" and input_errors >= 2:
+                runtime.muted.set()
+                pause_reason = "Microphone paused: repeated input errors"
+                viewer.status(pause_reason)
+                print("[asr] Repeated input errors paused the microphone. Check the selected audio device, "
+                      "then select Resume mic in the viewer.")
+                input_errors = 0
     print("\n[desktop] Window closed; Riruru stopped.")
 
 

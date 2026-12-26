@@ -120,6 +120,9 @@ export function buildWorkspace({panel,body,status,select,source,vrm,settings,sta
       };
       extras.append(document.createTextNode('Static room GLB, up to 32 MB. Furniture interaction and navigation are not available yet.'),room);
       action('Clear imported room',()=>{world.clear();status.textContent='Imported room cleared.';});
+      action('Save current room on this browser',async()=>{const saved=await world.saveRoom();status.textContent=`Saved ${saved.name} in this browser.`;});
+      action('Restore saved room',async()=>{const loaded=await world.restoreRoom();status.textContent=`Restored ${loaded.name}.`;});
+      action('Forget saved room',async()=>{await world.forgetRoom();status.textContent='Saved room deleted from this browser.';});
       for(const lighting of ['studio','moonlight','warm','neutral','sunset','neon','overcast','candlelight'])action(lighting,()=>changeStage({lighting}));
       const color=document.createElement('input');color.type='color';color.value=settings.background; color.oninput=()=>changeStage({background:color.value});extras.append(color);
       for(const quality of ['low','medium','high','ultra'])action(quality+' resolution',()=>changeStage({quality}));
@@ -215,10 +218,13 @@ export function buildWorkspace({panel,body,status,select,source,vrm,settings,sta
   }
   const toolbar=document.createElement('div');panel.append(toolbar);
   const companion=document.querySelector('#companion-controls')?.closest('details');
+  const syncNavigation=()=>{nav.hidden=!panel.open||Boolean(companion?.open);};
+  panel.addEventListener('toggle',syncNavigation);
   if(companion)companion.addEventListener('toggle',()=>{
     panel.hidden=companion.open;
-    nav.hidden=companion.open;
+    syncNavigation();
   });
+  syncNavigation();
   action('Return to companion',()=>{
     if(companion)companion.open=true;
     else status.textContent='Companion controls are unavailable.';

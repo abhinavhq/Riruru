@@ -4,7 +4,7 @@
 
 Riruru combines a Python companion backend with a local browser character studio. Talk to her using **Hey Riruru**, type in companion tools, customize her appearance, and export the selected character as VRM or GLB.
 
-**Current development checkpoint:** The latest Transcendence batch labels saved memories by source and repairs named-browser search follow-ups, live news and crypto request routing, and cloud error handling. A browser search prints a numbered result list; “open first link” opens the first **listed** result in the selected browser. The visible browser order can differ. Cloud transcription or chat connection failures pause hands-free capture after two consecutive errors; a model's invalid tool-call response does not. The local automated suite passed 133 Python and 21 studio JavaScript tests. Physical audio, the live provider journey and public release gates remain open. See [Transcendence progress](docs/TRANSCENDENCE_PROGRESS.md) and its [test report](docs/TRANSCENDENCE_TEST_REPORT.md).
+**Current development checkpoint:** The Transcendence batch labels saved memories by source and repairs named-browser search follow-ups, live news and crypto request routing. A browser search prints a numbered result list; “open first link” opens the first **listed** result in the selected browser. The visible browser order can differ. The Omega reliability batch handles wrapped cloud failures and repeated input errors. The Absolute batch adds a temporary viewer HTTP diagnostic and tests simulated two-error microphone pause and Resume mic behavior. The Evolution batch adds an opt-in short microphone capture check; it passed locally without saving audio. The latest Transcendence batch adds an opt-in silent speaker stream check, which passed on the default output device. The First Light cross-process studio test passed. Aurora rejects API reads that explicitly declare a foreign Origin. Beta adds a per-run private viewer session; open the `[avatar]` link printed at startup if the browser does not open automatically. The local automated suite passed 147 Python and 21 studio JavaScript tests. Audible speech, visible avatar rendering, the live provider journey and public release gates remain open. RC1 and Stable Edition remain blocked; see [Stable release gate](docs/STABLE_RELEASE_GATE.md). See [Transcendence progress](docs/TRANSCENDENCE_PROGRESS.md) and its [test report](docs/TRANSCENDENCE_TEST_REPORT.md).
 
 Horizon 10.5 adds local appearance-only character cards in Crimson Orchid Studio's **Saved Looks**. Cards do not carry memories, credentials, permissions, prompts, or imported wearables. This is not a community service or public beta. See the [creator guide](docs/HORIZON_CREATOR_GUIDE.md) and [release gates](docs/HORIZON_RELEASE_GATES.md).
 
@@ -36,11 +36,11 @@ The [Riruru 3.0 implementation tracker](docs/riruru-3-roadmap.md) records phase-
 
 **Project Elysium (Riruru 4.0):** Phase 1 is underway. The [master roadmap](docs/ELYSIUM_MASTER_ROADMAP.md), [progress report](docs/ELYSIUM_PROGRESS.md) and [exact next task](docs/NEXT_TASK.md) track the sequential build and its open acceptance criteria.
 
-The current local regression checkpoint passed **133 Python tests** (21 studio JavaScript tests passed in the current run). The read-only doctor check passed its dependency, configuration, avatar, database and memory checks. Earlier headless Edge checks predate several changes; the current live viewer, native desktop window, microphone/speaker and graphics performance still need verification. See the [Harmony Phase A audit](docs/HARMONY_REPORT.md).
+The current local regression checkpoint passed **155 Python tests** and **24 studio JavaScript tests**. The read-only doctor check passed its dependency, configuration, avatar, database and memory checks. The configured avatar and two outfit choices rendered in a visible in-app browser, but voice/lip sync, native desktop, microphone/speaker and graphics performance still need verification. See the [Chronos Infinity progress report](docs/CHRONOS_INFINITY_PROGRESS.md).
 
 **Nexus 5.1 status:** an optional paired phone dashboard now has a small [versioned Connect Protocol seed](docs/CONNECT_PROTOCOL.md) for health, state and bounded chat/stop commands. Android, browser extensions, WebSocket synchronization and a public SDK are not implemented; see the [Nexus Phase A report](docs/NEXUS_REPORT.md).
 
-**Genesis 5.2 status:** [Phase A](docs/GENESIS_REPORT.md) added a read-only local VRM/GLB [asset rights inventory](docs/ASSET_LICENSES.md). New character generation, a creative project system and original music/film pipelines are not implemented.
+**Genesis 5.2 status:** [Phase A](docs/GENESIS_REPORT.md) added a read-only local VRM/GLB [asset rights inventory](docs/ASSET_LICENSES.md). New character generation and original music/film pipelines are not implemented. A limited persistent project task and checkpoint slice was added later under [Chronos Infinity](docs/CHRONOS_INFINITY_PROGRESS.md); it is not a creative project generator.
 
 **Harmony 5.4 status:** [Phase A](docs/HARMONY_REPORT.md) repaired a speech interruption race and assembled an evidence-based [feature coverage matrix](docs/FINAL_FEATURE_COVERAGE.md). No production release or complete user journey is claimed.
 
@@ -116,7 +116,7 @@ From the folder containing `main.py`:
 .\.venv\Scripts\python.exe main.py --lite
 ```
 
-The configured Riruru avatar opens automatically at [the local companion page](http://127.0.0.1:8080/?lite=1). The default is Crimson Orchid. Changing `vrm_model` in `character_config.yaml` changes the model loaded at startup; the page uses its VRM file and keeps speech, expression, motion, and companion controls connected.
+The configured Riruru avatar opens automatically in a browser. If you use `--no-browser`, open the private `[avatar]` link printed in the terminal; a plain `127.0.0.1:8080` URL cannot access the session. The default is Crimson Orchid. Changing `vrm_model` in `character_config.yaml` changes the model loaded at startup; the page uses its VRM file and keeps speech, expression, motion, and companion controls connected.
 
 The Crimson Orchid file `client/models/riruru-composite.vrm` is present in this local workspace but is Git-ignored because its source models prohibit redistribution. A fresh clone opens the bundled studio VRM instead. To use Crimson Orchid on another PC, supply the model file there only if you have redistribution rights.
 
@@ -138,7 +138,12 @@ Prefix each command below with `.\.venv\Scripts\python.exe` or use `uv run`.
 |---|---|
 | Avatar editor without speech services or chat credentials | `main.py --studio` |
 | Read-only setup diagnostics | `main.py --doctor` |
+| Test an ephemeral local viewer page and state endpoint | `main.py --doctor --doctor-viewer` |
 | List audio device availability without recording | `main.py --doctor --doctor-audio` |
+| Briefly check default microphone capture and discard samples | `main.py --doctor --doctor-mic-test` |
+| Briefly check the default speaker with silent output frames | `main.py --doctor --doctor-speaker-test` |
+| Record observed physical Alpha checks locally | `main.py --alpha-acceptance --alpha-report .riruru/alpha-acceptance.json` |
+| Check known Stable Edition release prerequisites | `tools/stable_gate.py` |
 | Check the configured local Ollama model | `main.py --doctor --doctor-services` |
 | Save a local JSON diagnostic report | `main.py --doctor --doctor-report .riruru/diagnostics/doctor.json` |
 | Typed chat with the avatar | `main.py --text --viewer` |
@@ -155,7 +160,7 @@ Prefix each command below with `.\.venv\Scripts\python.exe` or use `uv run`.
 
 Browser voice playback uses the browser's output device. `--speaker` selects the terminal playback fallback device. `--barge-in` enables spoken interruptions and is best used with headphones.
 
-The doctor exits with an error if a required local check fails. Its default checks do not access audio devices, contact Ollama or write files. It validates the VRM container and core humanoid references; actual rendering, microphone recording and speaker playback still need a live test.
+The doctor exits with an error if a required local check fails. Its default checks do not access audio devices, contact Ollama or write files. The opt-in viewer check starts and stops a temporary loopback server in the same process. It validates the VRM container and core humanoid references; actual rendering, separate-browser access, speech recognition and audible playback still need a live test. The opt-in microphone and silent speaker checks verify device access only.
 
 For the transparent desktop companion with the current avatar and local Kokoro voice, run `main.py --lite --tts kokoro --desktop`. Drag its top bar to reposition it; pin, resize, pause the microphone, minimize or open the full studio from the bar. Double-click Riruru to wave. Closing the desktop window also stops the Python voice loop. See the [Mate reference inspection and desktop integration](docs/mate-desktop-integration.md) for the implemented features and limits.
 
@@ -198,6 +203,10 @@ Say or type **Show commands** for the supported command list. These examples ill
 | `Read https://example.com` | Reads and summarizes accessible public page text |
 | `Remember that I like tea` | Stores a local memory |
 | `Remind me to drink water in ten minutes` | Creates a reminder |
+| `Remind me to stretch in ten minutes, skip if missed` | Discards the alert if it is over five minutes late |
+| `Create project Riruru`, `Add project task Check readme to Riruru` | Creates a local project and task |
+| `Set project task 1 operation inspect project file README.md`, `Run project task 1` | Runs a read-only file inspection and saves its result |
+| `Resume project task 1`, `Project report Riruru` | Resumes a failed or interrupted checkpoint and reports saved results |
 | `Load document PATH`, `Ask document QUESTION` | Reads a supported local document and answers from its excerpt |
 | `Create folder PATH`, `Undo` | Uses a supported file action and its undo history |
 | `Open Task Manager`, `Hardware status` | Opens a supported Windows app or reads system telemetry |
@@ -254,7 +263,7 @@ Preferences and integration state are stored under the ignored `.riruru` directo
 
 Local wake detection and Windows voice run on the PC. Cloud chat receives conversation text; cloud transcription receives recorded audio. Search/page-reading tools contact the requested services. Optional screen, camera, clipboard and remote-dashboard features require the operator to enable or share them. The phone pairing link grants access to supported companion commands, so keep it private.
 
-Open **Companion → Privacy and local data** to inspect and erase local conversations, memories, reminders, voice references and browser looks. Transcript storage is off by default, including in Gemini Live. Erasing local data does not remove copies already sent to a cloud provider. See the [privacy controls guide](docs/privacy-controls.md).
+Open **Companion → Privacy and local data** to inspect and erase local conversations, memories, reminders, project workspaces, voice references and browser looks. Transcript storage is off by default, including in Gemini Live. Erasing local data does not remove copies already sent to a cloud provider. See the [privacy controls guide](docs/privacy-controls.md).
 
 ## Development and tests
 
@@ -282,7 +291,7 @@ Optional real-browser integration check, from the project root with Edge install
 uv run --isolated --no-project --python 3.12 --with playwright python tools/verify_companion_browser.py
 ```
 
-The current local run passed **133 Python tests** (21 studio JavaScript tests passed in the current run). The earlier headless Edge check exercised the model, outfit changes, VRM export/reimport, PNG capture, Windows speech with mouth movement, expressions, privacy defaults and the floating desktop layout, but it predates the latest changes. External API routes, messaging and system-changing actions are mocked in unit tests; physical devices and account-specific integrations need their own checks.
+The current local run passed **155 Python tests** and **24 studio JavaScript tests**. A visible in-app browser rendered the configured avatar, switched gothic and formal outfits and showed the Walk pose; it did not verify audio or lip sync. The earlier headless Edge check exercised export/reimport and other controls, but it predates the latest changes. External API routes, messaging and system-changing actions are mocked in unit tests; physical devices and account-specific integrations need their own checks.
 
 ## Troubleshooting
 

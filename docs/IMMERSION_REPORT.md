@@ -1,5 +1,11 @@
 # Project Immersion — Phase A verification (16 December 2026)
 
+## Dreamscape X follow-up
+
+The existing world manager now cancels a cleared import immediately after file reading, before geometry validation or GLTF parsing. It also offers explicit local browser save, restore and forget operations for one imported static room. The modern Scene tab and classic Environment editor expose those controls; storage uses a separate IndexedDB database. Clearing the visible room does not erase the saved copy. A new world-manager instance can restore through the same storage adapter in the Node test, and cancellation during stored-room retrieval does not parse a stale room.
+
+The world module passed six tests; the complete studio JavaScript suite passed 24 tests, the frontend build passed, and 149 Python tests passed. The real Edge viewer attempt timed out at `Page.navigate` before the new room journey. Thus IndexedDB persistence and visible room rendering in a browser are **implemented but unverified**. No bundled room, furniture interaction, navigation mesh, pet or world simulation was added. The test fixture GLB is a small accessory used as static geometry, and its redistribution status remains unresolved.
+
 ## Implemented scope
 
 The 4.4 brief specifies ten sequential subphases. This pass begins **Phase A: world engine and scene architecture**. It does not claim an apartment, pathfinding, simulated activities or pets.

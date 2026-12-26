@@ -34,6 +34,7 @@ export function setupCompanion(dock) {
       <button type="button" data-erase="activity">Erase saved avatar activity</button>
       <button type="button" data-erase="learning">Erase response learning</button>
       <button type="button" data-erase="reminders">Erase reminders</button>
+      <button type="button" data-erase="projects">Erase project workspaces</button>
       <button type="button" data-erase="voice-references">Erase voice reference recordings</button>
       <button type="button" id="erase-browser-data">Erase browser looks and wearables</button>
     </details>
@@ -227,7 +228,7 @@ export function setupCompanion(dock) {
   async function refreshPrivacy() {
     const data = await call('/api/privacy');
     panel.querySelector('#store-transcripts').checked = data.transcriptsEnabled;
-    privacyStatus.textContent = `Conversations: ${data.counts.conversations}; memories: ${data.counts.memories}; learning records: ${data.counts.learning}; saved personality profiles: ${data.counts.profiles}; reminders: ${data.counts.reminders}; avatar activity saved: ${data.activitySaved ? 'yes' : 'no'}; voice recordings: ${data.voiceReferences}. Microphone ${data.microphonePaused ? 'paused' : 'active'}. AI: ${data.offlineAI ? 'local Ollama/Whisper/voice' : 'configured providers'}. Restart with --offline-ai to select local AI; explicit website commands may still use the network.`;
+    privacyStatus.textContent = `Conversations: ${data.counts.conversations}; memories: ${data.counts.memories}; learning records: ${data.counts.learning}; saved personality profiles: ${data.counts.profiles}; reminders: ${data.counts.reminders}; project records: ${data.counts.projects}; avatar activity saved: ${data.activitySaved ? 'yes' : 'no'}; voice recordings: ${data.voiceReferences}. Microphone ${data.microphonePaused ? 'paused' : 'active'}. AI: ${data.offlineAI ? 'local Ollama/Whisper/voice' : 'configured providers'}. Restart with --offline-ai to select local AI; explicit website commands may still use the network.`;
   }
   panel.querySelector('#refresh-privacy').onclick = () => void run(refreshPrivacy);
   panel.querySelector('#save-transcripts').onclick = () => void run(async () => {
@@ -428,7 +429,9 @@ export function setupCompanion(dock) {
     qr.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(data.qr);
     link.href = data.url; link.textContent = 'Open paired dashboard';
     link.target = '_blank'; link.rel = 'noreferrer';
-    target.append(qr, link);
+    const fingerprint = document.createElement('p');
+    fingerprint.textContent = 'Compare this certificate SHA-256 fingerprint with the certificate shown on your phone before pairing: ' + data.certificateSha256;
+    target.append(qr, link, fingerprint);
   });
   for (const button of panel.querySelectorAll('[data-command]')) button.onclick = () => void run(() => send(button.dataset.command));
   panel.querySelector('#enter-vr').onclick = () => dispatchEvent(new Event('riruru:vr'));

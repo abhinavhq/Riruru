@@ -36,6 +36,9 @@ export interface Bridge {
   ): Promise<{ slot: string; option: string; label?: string }>;
   importEnvironment?(file: File): Promise<{ name: string; meshes: number }>;
   clearEnvironment?(): void;
+  saveEnvironment?(): Promise<{ name: string; meshes: number }>;
+  restoreEnvironment?(): Promise<{ name: string; meshes: number }>;
+  forgetEnvironment?(): Promise<void>;
   onMount?(): void;
 }
 type History = ReturnType<typeof makeHistory>;
@@ -753,6 +756,16 @@ function Studio({
                   <button className="st-action" disabled={roomName==='No room imported'} onClick={()=>{
                     bridge.clearEnvironment?.();setRoomName('No room imported');report('Imported room cleared.');
                   }}>Clear imported room</button>
+                  {bridge.saveEnvironment && <button className="st-action" disabled={roomName==='No room imported'||!!working} onClick={()=>void run('Saving room',async()=>{
+                    const saved=await bridge.saveEnvironment!();report('Saved '+saved.name+' in this browser.');
+                  })}>Save current room</button>}
+                  {bridge.restoreEnvironment && <button className="st-action" disabled={!!working} onClick={()=>void run('Restoring room',async()=>{
+                    const restored=await bridge.restoreEnvironment!();setRoomName(`${restored.name} · ${restored.meshes} meshes`);
+                    report('Restored '+restored.name+'.');
+                  })}>Restore saved room</button>}
+                  {bridge.forgetEnvironment && <button className="st-action" disabled={!!working} onClick={()=>void run('Forgetting room',async()=>{
+                    await bridge.forgetEnvironment!();report('Saved room deleted from this browser.');
+                  })}>Forget saved room</button>}
                 </Section>}
                 <Section label="Performance">
                   <Select

@@ -15,3 +15,13 @@
 | Stability, performance, security | Partial | Unit checks; long-session, Intel GPU, audio and privacy audit remain open |
 
 No 100/100 score or release completion percentage is assigned.
+
+## Advanced interaction platform checkpoint
+
+| Capability | Status | Evidence |
+|---|---|---|
+| Foreign-Origin API GET rejection | VERIFIED | HTTP integration test returns 403 for foreign Origin and 200 for local Origin. |
+| Post-edit visible avatar and voice | IMPLEMENTED_UNVERIFIED | No completed post-edit visual run or physical speech check. |
+| Independent local API session authentication | PARTIAL | Host and Origin checks exist; independent session credential remains open. |
+| Redistributable asset set | BLOCKED | Barrette asset rights unknown. |
+| New Aurora creator and choreography proposals | PLANNED | No implementation claimed in this batch. |

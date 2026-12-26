@@ -11,9 +11,9 @@ cd D:\riko_project-main\riko_project-main
 .\.venv\Scripts\python.exe main.py --studio
 ```
 
-Open http://127.0.0.1:8080/?preview=studio&lite=1. This preview runs without starting speech recognition, voice synthesis or a language model. The shipped browser bundles and model run locally. Press Ctrl+C in the terminal to stop it.
+The studio opens automatically. With `--no-browser`, open the private `[studio]` link printed in the terminal. It includes a one-time session value; Riruru redirects to a clean URL after claiming it. This preview runs without starting speech recognition, voice synthesis or a language model. The shipped browser bundles and model run locally. Press Ctrl+C in the terminal to stop it.
 
-For the voice companion, run `main.py --lite` instead. Open the same page and click **Greet Riruru** to allow audio. The normal Lite preview links also open the studio. Starting the companion can take over a standalone preview's port.
+For the voice companion, stop a standalone studio with Ctrl+C, then run `main.py --lite`. Open its private viewer link and click **Greet Riruru** to allow audio. Lite also opens the studio controls. The voice companion does not shut down an existing studio process to take its port.
 
 ## Edit a look
 
@@ -24,6 +24,8 @@ The inspector provides nine hair cuts, independent fringes, material colors, str
 **Face** adds nine genuine bidirectional sculpt morphs for face shape, cheeks, jaw, chin, nose, eye spacing, iris size, brows and lip shape. Reset face restores the selected preset. The iris atlas contains radial fibres, a pupil, limbal shading and glints with a separate transparent corneal layer. Makeup controls include separate blush, eyeshadow and eyebrow tint. Hair volume and per-slot clothing color, roughness and metallic finish also persist.
 
 **Scene** contains expression previews, idle/walking/sitting motion, eye contact, eight lighting palettes and backdrop controls. Low/medium/high/ultra change render resolution ceilings, with a separate 50–150% resolution slider. Low is the default for this laptop. Auto rotation, fullscreen and PNG screenshot controls are included. Expressions blend into one another. In **Follow conversation**, the existing Python emotion service drives the face, gaze and posture. Voice audio drives approximate visemes through its volume and frequency bands.
+
+The Scene tab and the classic editor's Environment category can import one static room GLB (up to 32 MB). **Save current room** stores the imported file in this browser's IndexedDB only when clicked. **Restore saved room** loads it after a reload; **Forget saved room** deletes that stored copy. Clearing the visible room leaves the saved copy available for later restoration. Room geometry has no navigation or furniture interaction yet. Browser storage can fail if it is blocked or full; the editor reports that error.
 
 Undo and redo include a whole slider drag as a single change. The latest appearance restores on the same browser origin. **Library** saves named local presets and imports/exports JSON. Imported wearable geometry is kept in IndexedDB on the same browser origin. Moving to another machine requires the wearable GLB files as well as its JSON preset.
 

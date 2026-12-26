@@ -28,15 +28,37 @@ def _database():
                     id INTEGER PRIMARY KEY, prompt TEXT NOT NULL, answer TEXT NOT NULL, saved TEXT NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS reminders (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT, message TEXT NOT NULL, due REAL NOT NULL
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, message TEXT NOT NULL, due REAL NOT NULL,
+                    missed_policy TEXT NOT NULL DEFAULT 'run_once', grace_seconds INTEGER NOT NULL DEFAULT 300
                 );
                 CREATE TABLE IF NOT EXISTS sessions (
                     id INTEGER PRIMARY KEY, started TEXT NOT NULL, ended TEXT NOT NULL,
                     summary TEXT NOT NULL, consumed INTEGER NOT NULL DEFAULT 0
                 );
+                CREATE TABLE IF NOT EXISTS projects (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                    created TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS project_tasks (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, project_id INTEGER NOT NULL,
+                    title TEXT NOT NULL, operation TEXT NOT NULL DEFAULT '',
+                    status TEXT NOT NULL DEFAULT 'pending', result TEXT NOT NULL DEFAULT '',
+                    owner_session TEXT NOT NULL DEFAULT '', owner_pid INTEGER NOT NULL DEFAULT 0,
+                    owner_started REAL NOT NULL DEFAULT 0, updated TEXT NOT NULL
+                );
             """)
             if not any(row[1] == "source" for row in connection.execute("PRAGMA table_info(facts)")):
                 connection.execute("ALTER TABLE facts ADD COLUMN source TEXT NOT NULL DEFAULT 'legacy-unknown'")
+            reminder_columns = {row[1] for row in connection.execute("PRAGMA table_info(reminders)")}
+            if "missed_policy" not in reminder_columns:
+                connection.execute("ALTER TABLE reminders ADD COLUMN missed_policy TEXT NOT NULL DEFAULT 'run_once'")
+            if "grace_seconds" not in reminder_columns:
+                connection.execute("ALTER TABLE reminders ADD COLUMN grace_seconds INTEGER NOT NULL DEFAULT 300")
+            task_columns = {row[1] for row in connection.execute("PRAGMA table_info(project_tasks)")}
+            if "owner_pid" not in task_columns:
+                connection.execute("ALTER TABLE project_tasks ADD COLUMN owner_pid INTEGER NOT NULL DEFAULT 0")
+            if "owner_started" not in task_columns:
+                connection.execute("ALTER TABLE project_tasks ADD COLUMN owner_started REAL NOT NULL DEFAULT 0")
             yield connection
     finally:
         connection.close()
@@ -140,7 +162,7 @@ def reply(text):
     recall = re.fullmatch(r"(?:recall|search) (?:my )?memory(?: (?:for |about )?(.+))?", command, re.I)
     forget = re.fullmatch(r"forget (?:the )?memory (.+)", command, re.I)
     past = re.fullmatch(r"recall (?:a |our )?conversation about (.+)", command, re.I)
-    remind = re.fullmatch(r"remind me to (.+) in (\d+|[a-z]+) (seconds?|minutes?|hours?|days?)", command, re.I)
+    remind = re.fullmatch(r"remind me to (.+) in (\d+|[a-z]+) (seconds?|minutes?|hours?|days?)(?:,? (skip if missed|expire if missed))?", command, re.I)
     cancel = re.fullmatch(r"cancel reminder (\d+|[a-z]+)", lower)
     list_reminders = lower in {"show reminders", "list reminders", "what are my reminders"}
     if not (store or recall or forget or past or remind or cancel or list_reminders):
@@ -177,12 +199,15 @@ def reply(text):
             if not 0 < seconds <= 366 * 86400:
                 return "Choose a reminder time between one second and one year, senpai."
             date = datetime.now() + timedelta(seconds=seconds)
-            cursor = db.execute("INSERT INTO reminders(message,due) VALUES (?,?)", (remind[1][:500], date.timestamp()))
+            policy = "skip" if remind[4] and remind[4].casefold() == "skip if missed" else ("expire" if remind[4] else "run_once")
+            cursor = db.execute("INSERT INTO reminders(message,due,missed_policy) VALUES (?,?,?)",
+                                (remind[1][:500], date.timestamp(), policy))
             identifier = cursor.lastrowid
             from riko import background, runtime
             native = runtime.snapshot()["settings"].get("native_reminders", False)
             scheduled = background.schedule(identifier, date.timestamp()) if native else False
             return (f"Reminder {identifier} is set for {date:%B %d at %I:%M %p}, senpai. "
+                    + ("It will be skipped if more than five minutes late. " if policy != "run_once" else "")
                     + ("Windows can alert you even when Riruru is closed." if scheduled
                        else "Keep Riruru running for the alert."))
         if cancel:
@@ -196,6 +221,20 @@ def reply(text):
         for number, message, due in reminders:
             print(f"{number}. {datetime.fromtimestamp(due):%Y-%m-%d %H:%M} | {message}")
         return f"You have {len(reminders)} pending reminders, senpai. Details are in the terminal."
+
+
+def claim_due_reminders(now=None, identifier=None):
+    """Atomically claim due jobs; expire only jobs explicitly configured to skip late runs."""
+    now = datetime.now().timestamp() if now is None else now
+    with _database() as db:
+        if identifier is None:
+            rows = db.execute("DELETE FROM reminders WHERE due <= ? RETURNING message,due,missed_policy,grace_seconds",
+                              (now,)).fetchall()
+        else:
+            rows = db.execute("DELETE FROM reminders WHERE id = ? AND due <= ? RETURNING message,due,missed_policy,grace_seconds",
+                              (identifier, now + 1)).fetchall()
+    return [message for message, due, policy, grace in rows
+            if policy == "run_once" or (policy in {"skip", "expire"} and now - due <= grace)]
 
 
 def notify_loop(notify, stop, proactive=False, watch_games=False):
@@ -216,12 +255,7 @@ def notify_loop(notify, stop, proactive=False, watch_games=False):
             checkin_signature=signature
         if DATABASE.exists():
             try:
-                with _database() as db:
-                    due = db.execute(
-                        "DELETE FROM reminders WHERE due <= ? RETURNING message",
-                        (datetime.now().timestamp(),),
-                    ).fetchall()
-                for message, in due:
+                for message in claim_due_reminders():
                     notify("Reminder", message)
             except sqlite3.Error as exc:
                 print(f"[reminders] {exc}")

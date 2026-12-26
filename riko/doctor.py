@@ -5,7 +5,12 @@ import sqlite3
 import struct
 from contextlib import closing
 from datetime import datetime
+from functools import partial
+from http.server import ThreadingHTTPServer
 from pathlib import Path
+from threading import Event, Thread
+from urllib.error import HTTPError
+from urllib.request import urlopen
 
 import yaml
 
@@ -72,7 +77,114 @@ def _database_check(path):
                       'Back up the database before attempting repair.')
 
 
-def collect(*, root=ROOT, audio=False, services=False):
+def _viewer_check(root):
+    """Probe an ephemeral loopback viewer in this process without opening a browser."""
+    from riko import viewer
+    server = None
+    worker = None
+    try:
+        server = ThreadingHTTPServer(('127.0.0.1', 0),
+                                     partial(viewer._Handler, directory=str(root / 'client')))
+        worker = Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        base = f'http://127.0.0.1:{server.server_port}'
+        with urlopen(base + '/?lite=1', timeout=3) as response:
+            page = response.read(120_000)
+            if response.status != 200 or b'Riruru' not in page:
+                raise ValueError('Viewer page response was incomplete.')
+        with urlopen(base + '/api/state', timeout=3) as response:
+            state = json.load(response)
+            if response.status != 200 or not isinstance(state, dict) or 'mode' not in state:
+                raise ValueError('Viewer state response was incomplete.')
+        return _check('viewer_http', 'pass', 'Temporary loopback viewer served its page and state endpoint. '
+                      'A separate browser process and WebGL were not tested.')
+    except (OSError, ValueError, TimeoutError) as exc:
+        if isinstance(exc, HTTPError):
+            exc.close()
+        return _check('viewer_http', 'fail', f'Local viewer HTTP check failed: {type(exc).__name__}: {exc}',
+                      'Check loopback access, the viewer files and local firewall or sandbox rules.')
+    finally:
+        if server is not None:
+            if worker is not None:
+                server.shutdown()
+            server.server_close()
+        if worker is not None:
+            worker.join(timeout=3)
+
+
+def _microphone_capture_check():
+    """Capture half a second of frames without retaining or transmitting audio."""
+    try:
+        import sounddevice as sd
+        device = sd.query_devices(kind='input')
+        rate = int(device['default_samplerate'])
+        if rate <= 0:
+            raise ValueError('Input device has no sample rate.')
+        ready = Event()
+        received = 0
+        target = rate // 2
+        problems = []
+
+        def count_frames(samples, frames, timing, status):
+            nonlocal received
+            if status:
+                problems.append(str(status))
+            received += frames
+            if received >= target:
+                ready.set()
+
+        with sd.InputStream(samplerate=rate, channels=1, dtype='float32', callback=count_frames):
+            if not ready.wait(3):
+                raise TimeoutError('No microphone frames arrived within three seconds.')
+        if problems:
+            raise ValueError('Microphone stream reported ' + '; '.join(problems[:2]))
+        return _check('microphone_capture', 'pass',
+                      'Default microphone delivered at least 0.5 seconds of frames. '
+                      'Audio was not saved or transmitted; speech recognition was not tested.')
+    except Exception as exc:  # PortAudioError is not an OSError on Windows.
+        return _check('microphone_capture', 'fail',
+                      f'Microphone capture failed: {type(exc).__name__}: {exc}',
+                      'Check Windows microphone permissions and the selected input device.')
+
+
+def _speaker_stream_check():
+    """Send half a second of silence; do not change system volume."""
+    try:
+        import sounddevice as sd
+        device = sd.query_devices(kind='output')
+        rate = int(device['default_samplerate'])
+        if rate <= 0:
+            raise ValueError('Output device has no sample rate.')
+        ready = Event()
+        sent = 0
+        target = rate // 2
+        problems = []
+
+        def send_silence(output, frames, timing, status):
+            nonlocal sent
+            output.fill(0)
+            if status:
+                problems.append(str(status))
+            sent += frames
+            if sent >= target:
+                ready.set()
+
+        with sd.OutputStream(samplerate=rate, channels=1, dtype='float32', callback=send_silence):
+            if not ready.wait(3):
+                raise TimeoutError('No output frames were accepted within three seconds.')
+        if problems:
+            raise ValueError('Speaker stream reported ' + '; '.join(problems[:2]))
+        return _check('speaker_stream', 'pass',
+                      'Default speaker accepted at least 0.5 seconds of silent frames. '
+                      'Audible voice playback was not tested.')
+    except Exception as exc:  # PortAudioError is not an OSError on Windows.
+        return _check('speaker_stream', 'fail',
+                      f'Speaker stream failed: {type(exc).__name__}: {exc}',
+                      'Check the default Windows output device and audio driver.')
+
+
+def collect(*, root=ROOT, audio=False, services=False, viewer_http=False,
+            microphone_capture=False, speaker_stream=False):
     """Return facts and suggestions without changing config, data or permissions."""
     root = Path(root).resolve()
     checks = []
@@ -102,6 +214,8 @@ def collect(*, root=ROOT, audio=False, services=False):
             checks.append(_check('avatar_fallback', 'warn', 'Local composite VRM is absent; the bundled studio VRM will load.'))
         checks.append(_avatar_check(selected))
     checks.append(_database_check(root / 'riruru-memory.sqlite3'))
+    if viewer_http:
+        checks.append(_viewer_check(root))
     try:
         import psutil
         available = psutil.virtual_memory().available
@@ -123,6 +237,10 @@ def collect(*, root=ROOT, audio=False, services=False):
             checks.append(_check('audio', 'not_checked', f'Audio enumeration failed: {exc}'))
     else:
         checks.append(_check('audio', 'not_checked', 'Use --doctor-audio to list device availability without recording.'))
+    if microphone_capture:
+        checks.append(_microphone_capture_check())
+    if speaker_stream:
+        checks.append(_speaker_stream_check())
     if services and cfg and cfg.get('ollama_model'):
         try:
             from riko.offline_ai import check_model

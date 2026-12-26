@@ -23,6 +23,7 @@ def tracked_files(root=ROOT):
 def check_files(paths, root=ROOT, inspect_asset=inspect):
     findings = []
     assets = []
+    root = Path(root).resolve()
     for raw in sorted(set(paths)):
         name = raw.replace('\\', '/')
         lower = name.casefold()
@@ -38,6 +39,12 @@ def check_files(paths, root=ROOT, inspect_asset=inspect):
             findings.append({'path': name, 'reason': 'private or restricted file'})
             continue
         source = root / name
+        # A tracked link (or a linked parent directory) can resolve outside the
+        # checkout and accidentally package private data. Release inputs must
+        # resolve inside the checkout, and tracked files cannot be links.
+        if source.is_symlink() or not source.resolve().is_relative_to(root):
+            findings.append({'path': name, 'reason': 'unsafe release symlink'})
+            continue
         if not source.is_file():
             findings.append({'path': name, 'reason': 'tracked file is missing'})
             continue

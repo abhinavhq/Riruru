@@ -106,6 +106,7 @@ export async function startAvatar() {
     studio = mountStudio(document.getElementById('studio-root'), {
       catalog, apply: engine.apply, exportModel: engine.exportModel, importWearable: engine.importWearable,
       importEnvironment: world.importRoom, clearEnvironment: world.clear, worldSnapshot: world.snapshot,
+      saveEnvironment: world.saveRoom, restoreEnvironment: world.restoreRoom, forgetEnvironment: world.forgetRoom,
       stage(next) {
         settings = next; stage.apply(settings);
         document.querySelector('#theme-color').value = next.background;
@@ -131,6 +132,9 @@ export async function startAvatar() {
       importEnvironment: world.importRoom,
       clearEnvironment: world.clear,
       worldSnapshot: world.snapshot,
+      saveEnvironment: world.saveRoom,
+      restoreEnvironment: world.restoreRoom,
+      forgetEnvironment: world.forgetRoom,
       equip(slot, option) {
         if (slot === 'accessory') return api.accessorize(option, { enabled: true });
         const look = studio.getAppearance();
@@ -212,6 +216,8 @@ export async function startAvatar() {
       : {};
     window.RiruruStudio={...orchid,getPreset:()=> 'crimson-orchid',
       setStage:change,getStage:()=>({...settings}),
+      importEnvironment:world.importRoom,clearEnvironment:world.clear,worldSnapshot:world.snapshot,
+      saveEnvironment:world.saveRoom,restoreEnvironment:world.restoreRoom,forgetEnvironment:world.forgetRoom,
       diagnostics:()=>({
         frames:renderedFrames,
         visemes:Object.fromEntries(['aa','ee','ih','oh','ou'].map(name=>[name,vrm.expressionManager.getValue(name)])),

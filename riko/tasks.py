@@ -4,7 +4,7 @@ import re
 from threading import RLock
 from time import monotonic
 
-from riko import actions, browser, companion, desktop, files, info, memory, messaging, plugins, runtime, system_settings, web, youtube
+from riko import actions, browser, companion, desktop, files, info, memory, messaging, plugins, projects, runtime, system_settings, web, youtube
 
 _pending = None
 _lock = RLock()
@@ -17,6 +17,7 @@ def execute(command, cfg, summarize):
     for run in (
         lambda: browser.reply(command),
         lambda: messaging.reply(command),
+        lambda: projects.reply(command),
         lambda: system_settings.reply(command),
         lambda: files.reply(command, summarize), lambda: companion.reply(command, cfg, summarize),
         lambda: memory.reply(command), lambda: actions.reply(command, summarize),

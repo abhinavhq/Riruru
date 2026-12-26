@@ -1,0 +1,7 @@
+# Beta acceptance checkpoint
+
+The real viewer server now creates a random per-run session token. Its private launch link exchanges the token for a browser session cookie and redirects to a URL without the token. Private API, HUD, avatar, queued voice, audio, and POST routes reject requests without that cookie. The existing Host and POST Origin checks remain. Restarting Riruru invalidates the previous token. The automatically opened browser receives the private link; with `--no-browser`, open the `[avatar]` link printed in the terminal. A plain `http://127.0.0.1:8080/` page is denied until the session is claimed.
+
+Cross-process HTTP tests verified 403 for an unauthenticated API read, API command, and invalid launch token; the private link then allowed a state read and an authorized audio-claim POST. **144 Python tests**, **21 studio JavaScript tests**, and the frontend build passed. `node --check tools/verify_real_viewer.mjs` passed. The real Edge checker reached the avatar and wardrobe workflow but timed out waiting for its exported appearance card; it did not pass end to end.
+
+This addresses unsolicited local HTTP requests but is not a complete security audit against a hostile process running as the same Windows user, which may inspect browser or terminal state. The preview handoff endpoint, plugin isolation, and remote access need separate review. No physical voice, native desktop, Intel GPU, clean-install, or long-session Beta acceptance was performed. Creative-asset redistribution rights remain a release blocker. No Beta release or push was made.

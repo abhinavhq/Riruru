@@ -1,5 +1,18 @@
 # Transcendence test report
 
+## Latest next-generation platform checkpoint
+
+| Check | Result |
+|---|---|
+| Python regression suite | 140 passed, 0 failed |
+| Studio JavaScript tests | 21 passed, 0 failed |
+| Studio build | Passed |
+| Opt-in default speaker stream | Passed on the real output device with at least 0.5 seconds of silent frames |
+| Audible voice, live transcription, avatar mouth movement | Not verified |
+| Visible viewer, Intel GPU performance, long-session stability | Not verified |
+
+The speaker stream check verifies device access and frame delivery only. It changes neither system mute nor volume. The new unit test mocks the stream to verify opt-in behavior and zero-filled output. There is no measured speech latency or rendering benchmark from this batch.
+
 | Check | Result |
 |---|---|
 | Python suite after migration fix | 133 passed, 0 failed |

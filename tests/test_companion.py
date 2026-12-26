@@ -65,6 +65,38 @@ class CommandTests(unittest.TestCase):
             self.assertEqual(alerts, [("Reminder", "drink water")])
             self.assertIn("0 pending", memory.reply("Show reminders"))
 
+    def test_missed_reminder_policy_and_legacy_migration(self):
+        from riko import background
+        import sqlite3
+        database = memory.DATABASE
+        from contextlib import closing
+        with closing(sqlite3.connect(database)) as db, db:
+            db.execute("CREATE TABLE reminders (id INTEGER PRIMARY KEY AUTOINCREMENT, message TEXT NOT NULL, due REAL NOT NULL)")
+            db.execute("INSERT INTO reminders(message,due) VALUES (?,?)", ("legacy", 100.0))
+        with memory._database() as db:
+            columns = {row[1] for row in db.execute("PRAGMA table_info(reminders)")}
+        self.assertTrue({"missed_policy", "grace_seconds"} <= columns)
+        self.assertEqual(memory.claim_due_reminders(now=1000), ["legacy"])
+        self.assertIn("Reminder", memory.reply("Remind me to stretch in one minute, skip if missed"))
+        with memory._database() as db:
+            row = db.execute("SELECT id,missed_policy FROM reminders").fetchone()
+            self.assertEqual(row[1], "skip")
+            db.execute("UPDATE reminders SET due=? WHERE id=?", (100.0, row[0]))
+        self.assertEqual(memory.claim_due_reminders(now=1000), [])
+        self.assertIn("0 pending", memory.reply("Show reminders"))
+        with memory._database() as db:
+            db.execute("INSERT INTO reminders(message,due,missed_policy,grace_seconds) VALUES (?,?,?,?)",
+                       ("near deadline", 800.0, "expire", 300))
+        self.assertEqual(memory.claim_due_reminders(now=1000), ["near deadline"])
+        with patch.object(background, "cancel"):
+            with memory._database() as db:
+                db.execute("INSERT INTO reminders(message,due,missed_policy) VALUES (?,?,?)",
+                           ("expired native", 100.0, "skip"))
+                identifier = db.execute("SELECT last_insert_rowid()").fetchone()[0]
+            background.deliver(identifier)
+            with memory._database() as db:
+                self.assertIsNone(db.execute("SELECT id FROM reminders WHERE id=?", (identifier,)).fetchone())
+
     def test_unrelated_private_memory_is_not_injected_into_conversation(self):
         self.assertIn("remember", memory.reply("Remember that I wear a watch"))
         self.assertEqual(memory.context("How is the weather?")[2], [])
@@ -262,10 +294,17 @@ class ViewerTests(unittest.TestCase):
                     break
                 time.sleep(.02)
             self.assertIn("id", clip)
-            self.fetch("/done?id=stale&state=finished", method="POST")
+            self.fetch("/done?id=stale&state=finished", method="POST", Origin=self.base)
             self.assertTrue(worker.is_alive())
-            self.fetch(f"/done?id={clip['id']}&state=playing", method="POST")
-            self.fetch(f"/done?id={clip['id']}&state=finished", method="POST")
+            for origin in (None, 'https://example.com'):
+                headers = {} if origin is None else {'Origin': origin}
+                with self.assertRaises(urllib.error.HTTPError) as denied:
+                    self.fetch(f"/done?id={clip['id']}&state=finished", method="POST", **headers)
+                self.assertEqual(denied.exception.code, 403)
+                denied.exception.close()
+                self.assertTrue(worker.is_alive())
+            self.fetch(f"/done?id={clip['id']}&state=playing", method="POST", Origin=self.base)
+            self.fetch(f"/done?id={clip['id']}&state=finished", method="POST", Origin=self.base)
             worker.join(2)
             self.assertFalse(worker.is_alive())
             speakers.assert_not_called()

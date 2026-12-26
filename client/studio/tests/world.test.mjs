@@ -53,3 +53,52 @@ test('clear cancels a pending room parse without adding it', async () => {
   await assert.rejects(pending, /cancelled/);
   assert.equal(scene.children.length, 0);
 });
+
+test('clear during file reading skips validation and room parsing', async () => {
+  const scene = new Scene();
+  let finishRead, parses = 0;
+  const world = createWorld(scene, async () => { parses++; return { scene: new Group() }; });
+  const pending = world.importRoom({name:'slow.glb',size:roomBytes.length,
+    arrayBuffer:() => new Promise(resolve => { finishRead = resolve; })});
+  world.clear();
+  finishRead(new ArrayBuffer(4));
+  await assert.rejects(pending, /cancelled/);
+  assert.equal(parses, 0);
+  assert.equal(world.snapshot(), null);
+  assert.equal(scene.children.length, 0);
+});
+
+test('an explicitly saved room restores after clear and can be forgotten', async () => {
+  const scene = new Scene(), avatar = new Group();scene.add(avatar);
+  let saved = null, parses = 0;
+  const store = {
+    async save(file) { saved = file; },
+    async load() { return saved; },
+    async erase() { saved = null; },
+  };
+  const world = createWorld(scene, async () => { parses++; return {scene:new Group()}; }, store);
+  await world.importRoom(file('library.glb'));
+  assert.equal((await world.saveRoom()).name, 'library.glb');
+  world.clear();
+  assert.equal(world.snapshot(), null);
+  const reopened = createWorld(scene, async () => { parses++; return {scene:new Group()}; }, store);
+  assert.equal((await reopened.restoreRoom()).name, 'library.glb');
+  assert.equal(parses, 2);
+  assert.equal(scene.children.length, 2);
+  await reopened.forgetRoom();
+  await assert.rejects(reopened.restoreRoom(), /No room is saved/);
+  assert.equal(reopened.snapshot().name, 'library.glb');
+  assert.deepEqual(scene.children[0], avatar);
+});
+
+test('clear cancels a pending saved-room restore before parsing', async () => {
+  let finish, parses = 0;
+  const world = createWorld(new Scene(), async()=>{parses++;return {scene:new Group()};}, {
+    load:()=>new Promise(resolve=>{finish=resolve;}),
+  });
+  const pending=world.restoreRoom();
+  world.clear();
+  finish(file());
+  await assert.rejects(pending,/cancelled/);
+  assert.equal(parses,0);
+});

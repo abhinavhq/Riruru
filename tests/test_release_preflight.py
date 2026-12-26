@@ -35,3 +35,18 @@ class ReleasePreflightTests(unittest.TestCase):
             result = check_files(['../secret.txt', 'missing.txt'], Path(folder))
             self.assertEqual({row['reason'] for row in result['findings']},
                              {'unsafe release path', 'tracked file is missing'})
+
+    def test_tracked_symlink_and_linked_directory_cannot_escape_checkout(self):
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder)
+            root = base / 'checkout'
+            root.mkdir()
+            outside = base / 'private.txt'
+            outside.write_text('private', encoding='utf-8')
+            (root / 'linked.txt').symlink_to(outside)
+            (root / 'linked-dir').symlink_to(base, target_is_directory=True)
+            result = check_files(['linked.txt', 'linked-dir/private.txt'], root)
+            self.assertEqual(result['findings'], [
+                {'path': 'linked-dir/private.txt', 'reason': 'unsafe release symlink'},
+                {'path': 'linked.txt', 'reason': 'unsafe release symlink'},
+            ])

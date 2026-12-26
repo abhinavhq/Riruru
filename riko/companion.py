@@ -276,6 +276,7 @@ def reply(text, cfg, summarize):
             return "Phone dashboard stopped, senpai."
         url = remote.start()
         print("[remote] Pairing link (private): " + url)
+        print("[remote] Certificate SHA-256: " + remote.details()["certificateSha256"])
         return "Phone dashboard enabled. Open the private pairing link printed in the terminal, senpai."
     if lower in {"enable auto start", "disable auto start"}:
         from riko.background import autostart

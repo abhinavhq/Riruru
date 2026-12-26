@@ -1,5 +1,6 @@
 """Regression checks for the added companion routes, persistence and control surface."""
 import json
+import hashlib
 import os
 import queue
 import tempfile
@@ -303,6 +304,11 @@ class FeatureTests(unittest.TestCase):
                 self.assertEqual(caught.exception.code, 403)
                 caught.exception.close()
                 self.assertIn("<svg", remote.details()["qr"])
+                from urllib.parse import urlsplit
+                host = urlsplit(link)
+                served = ssl.PEM_cert_to_DER_cert(ssl.get_server_certificate((host.hostname, host.port)))
+                expected = ':'.join(f'{value:02X}' for value in hashlib.sha256(served).digest())
+                self.assertEqual(remote.details()["certificateSha256"], expected)
                 self.assertFalse((self.root / ".riruru" / "remote.key").exists())
                 self.assertFalse((self.root / ".riruru" / "remote.crt").exists())
             finally:
@@ -327,6 +333,14 @@ class FeatureTests(unittest.TestCase):
                     self.assertFalse(json.load(response)["duplicate"])
                 with urllib.request.urlopen(request, context=ctx) as response:
                     self.assertTrue(json.load(response)["duplicate"])
+                conflict = urllib.request.Request(base + "/api/v1/command",
+                    data=json.dumps({"version": 1, "id": "request-001", "type": "chat",
+                                     "payload": {"text": "different command"}}).encode(),
+                    headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
+                with self.assertRaises(urllib.error.HTTPError) as reused:
+                    urllib.request.urlopen(conflict, context=ctx)
+                self.assertEqual(reused.exception.code, 409)
+                reused.exception.close()
                 self.assertEqual(runtime.take(), "hello riruru")
                 self.assertIsNone(runtime.take())
                 invalid = urllib.request.Request(base + "/api/v1/command",
@@ -342,6 +356,37 @@ class FeatureTests(unittest.TestCase):
                     urllib.request.urlopen(base + "/api/v1/health", context=ctx)
                 self.assertEqual(caught.exception.code, 403)
                 caught.exception.close()
+            finally:
+                remote.stop()
+
+    def test_remote_cookie_commands_require_local_origin_and_json(self):
+        from http.cookiejar import CookieJar
+        from riko import remote
+        with patch.object(remote, "ROOT", self.root):
+            try:
+                link = remote.start(host="127.0.0.1", port=0)
+                base = link.split("/?")[0]
+                ctx = ssl._create_unverified_context()
+                opener = urllib.request.build_opener(
+                    urllib.request.HTTPCookieProcessor(CookieJar()),
+                    urllib.request.HTTPSHandler(context=ctx))
+                with opener.open(link) as response:
+                    self.assertEqual(response.status, 200)
+                for headers in ({"Content-Type": "application/json"},
+                                {"Content-Type": "application/json", "Origin": "https://evil.example"},
+                                {"Content-Type": "text/plain", "Origin": base}):
+                    request = urllib.request.Request(base + "/chat", data=b'{"text":"do not run"}',
+                                                     headers=headers)
+                    with self.assertRaises(urllib.error.HTTPError) as denied:
+                        opener.open(request)
+                    self.assertEqual(denied.exception.code, 403)
+                    denied.exception.close()
+                self.assertIsNone(runtime.take())
+                request = urllib.request.Request(base + "/chat", data=b'{"text":"local request"}',
+                    headers={"Content-Type": "application/json", "Origin": base})
+                with opener.open(request) as response:
+                    self.assertTrue(json.load(response)["accepted"])
+                self.assertEqual(runtime.take(), "local request")
             finally:
                 remote.stop()
 
@@ -369,9 +414,10 @@ class FeatureTests(unittest.TestCase):
                 patch.object(asr, "check"), patch.object(asr, "wait_for_wake_word", side_effect=EOFError), \
                 patch.object(tts, "check"), patch.object(viewer, "start") as start, \
                 patch.object(entry.webbrowser, "open") as open_browser:
+            start.return_value = 'testtoken'
             entry.main()
             self.assertEqual(start.call_args.args[0]["vrm_model"], "client/models/riruru-composite.vrm")
-            self.assertEqual(open_browser.call_args.args[0], "http://127.0.0.1:8080/?lite=1")
+            self.assertEqual(open_browser.call_args.args[0], "http://127.0.0.1:8080/?lite=1&session=testtoken")
             self.assertEqual(runtime.snapshot()["mode"], "voice")
 
     def test_main_uses_configured_avatar_instead_of_forcing_composite_preview(self):
@@ -390,6 +436,65 @@ class FeatureTests(unittest.TestCase):
         self.assertEqual(start.call_args.args[0]['vrm_model'], 'client/models/riko.vrm')
         self.assertNotIn('preview=', open_browser.call_args.args[0])
 
+    def test_main_voice_error_restores_ready_status(self):
+        import main as entry
+        from riko import asr, tts
+        with patch('sys.argv', ['main.py', '--lite']), patch.object(entry.Thread, 'start'), \
+                patch.object(entry.runtime, 'load', return_value={}), patch.object(entry.runtime, 'apply_devices'), \
+                patch.object(entry.llm, 'check'), patch.object(asr, 'check'), \
+                patch.object(asr, 'wait_for_wake_word', side_effect=[None, EOFError]), \
+                patch.object(asr, 'record_follow_up', return_value=b'audio'), \
+                patch.object(asr, 'transcribe', side_effect=RuntimeError('transcription failed')), \
+                patch.object(tts, 'check'), patch.object(viewer, 'start'), \
+                patch.object(viewer, 'status') as status, patch.object(entry.webbrowser, 'open'):
+            entry.main()
+        status.assert_any_call('Request failed; ready to retry')
+
+    def test_repeated_input_errors_pause_and_viewer_can_resume_microphone(self):
+        import main as entry
+        from riko import asr, tts
+        stop = threading.Event()
+        statuses = []
+
+        def observe_status(value, *args):
+            statuses.append(value)
+            if statuses.count('Microphone paused: repeated input errors') >= 2:
+                stop.set()
+
+        runtime.muted.clear()
+        try:
+            with patch('sys.argv', ['main.py', '--lite']), patch.object(entry, 'Event', return_value=stop), \
+                    patch.object(entry.Thread, 'start'), patch.object(entry.runtime, 'load', return_value={}), \
+                    patch.object(entry.runtime, 'apply_devices'), patch.object(entry.llm, 'check'), \
+                    patch.object(asr, 'check'), patch.object(asr, 'wait_for_wake_word', return_value=None), \
+                    patch.object(asr, 'record_follow_up', return_value=b'audio'), \
+                    patch.object(asr, 'transcribe', side_effect=RuntimeError('device failed')) as transcribe, \
+                    patch.object(tts, 'check'), patch.object(viewer, 'start'), \
+                    patch.object(viewer, 'status', side_effect=observe_status), \
+                    patch.object(entry.webbrowser, 'open'):
+                entry.main()
+            self.assertEqual(transcribe.call_count, 2)
+            self.assertTrue(runtime.muted.is_set())
+            self.assertGreaterEqual(statuses.count('Microphone paused: repeated input errors'), 2)
+
+            server = ThreadingHTTPServer(('127.0.0.1', 0),
+                                         partial(viewer._Handler, directory=str(viewer.ROOT / 'client')))
+            worker = threading.Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            try:
+                base = f'http://127.0.0.1:{server.server_port}'
+                request = urllib.request.Request(base + '/api/microphone', data=b'{"muted":false}',
+                    headers={'Origin': base, 'Content-Type': 'application/json'}, method='POST')
+                with urllib.request.urlopen(request, timeout=3) as response:
+                    self.assertEqual(json.load(response), {'muted': False})
+                self.assertFalse(runtime.muted.is_set())
+            finally:
+                server.shutdown()
+                server.server_close()
+                worker.join(timeout=3)
+        finally:
+            runtime.muted.clear()
+
     def test_local_only_composite_has_bundled_startup_fallback(self):
         from riko import config
         fallback = self.root / 'client/models/riruru-studio.vrm'
@@ -404,6 +509,7 @@ class FeatureTests(unittest.TestCase):
     def test_studio_opens_configured_avatar_automatically(self):
         from unittest.mock import MagicMock
         server = MagicMock()
+        server.session_token = 'testtoken'
         server.serve_forever.side_effect = KeyboardInterrupt
         with patch.object(viewer, '_server', return_value=server) as make_server, \
                 patch('riko.config.load_config', return_value={'vrm_model':'client/models/riruru-composite.vrm'}), \
@@ -411,7 +517,7 @@ class FeatureTests(unittest.TestCase):
                 patch('webbrowser.open') as open_browser:
             viewer.serve_studio()
         make_server.assert_called_once_with('client/models/riruru-composite.vrm')
-        open_browser.assert_called_once_with('http://127.0.0.1:8080/?lite=1')
+        open_browser.assert_called_once_with('http://127.0.0.1:8080/?lite=1&session=testtoken')
 
     def test_studio_no_browser_serves_without_launching_browser(self):
         from unittest.mock import MagicMock
@@ -492,6 +598,18 @@ class ControlApiTests(unittest.TestCase):
                 with urllib.request.urlopen(self.base + "/avatar.vrm") as response:
                     self.assertEqual(int(response.headers["Content-Length"]), len(payload))
                     self.assertEqual(response.read(), payload)
+
+    def test_api_reads_reject_declared_foreign_origin(self):
+        foreign = urllib.request.Request(
+            self.base + '/api/state', headers={'Origin': 'https://example.com'})
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            urllib.request.urlopen(foreign)
+        self.assertEqual(caught.exception.code, 403)
+        caught.exception.close()
+        local = urllib.request.Request(self.base + '/api/state', headers={'Origin': self.base})
+        with urllib.request.urlopen(local) as response:
+            self.assertEqual(response.status, 200)
+            self.assertIn('mode', json.load(response))
 
     def test_hybrid_input_requires_same_origin_and_does_not_execute_on_http_thread(self):
         data = json.dumps({"text": "current time"}).encode()

@@ -26,6 +26,7 @@ let ws;
 let failed;
 let backendOutput='';
 let browserOutput='';
+const redact=s=>s.replace(/session=[^\s&]+/g,'session=[redacted]');
 for(const stream of [backend.stdout,backend.stderr]) stream.on('data',bytes=>backendOutput=(backendOutput+bytes.toString()).slice(-2000));
 for(const stream of [browser.stdout,browser.stderr]) stream.on('data',bytes=>browserOutput=(browserOutput+bytes.toString()).slice(-2000));
 async function until(check, limit=90000) {
@@ -33,13 +34,13 @@ async function until(check, limit=90000) {
   while(Date.now()<end) {
     const result=await check(); if(result) return result;
     if(backend.exitCode!==null)
-      throw Error(`Viewer (${backend.exitCode}) or Edge (${browser.exitCode}) stopped before loading. ${backendOutput} ${browserOutput}`);
+      throw Error(`Viewer (${backend.exitCode}) or Edge (${browser.exitCode}) stopped before loading. ${redact(backendOutput)} ${browserOutput}`);
     await wait(100);
   }
   throw Error('Timed out waiting for the real viewer.');
 }
 try {
-  await until(async()=>{try{return (await fetch(`http://127.0.0.1:${port}/`,{signal:AbortSignal.timeout(1500)})).ok;}catch{return false;}});
+  const privateUrl=await until(()=>backendOutput.match(/\[studio\] (http:\/\/\S+)/)?.[1]);
   const devPort=await until(async()=>{try{return (await readFile(path.join(profile,'DevToolsActivePort'),'utf8')).split(/\r?\n/)[0];}catch{return null;}},15000);
   const pages=await (await fetch(`http://127.0.0.1:${devPort}/json/list`)).json();
   ws=new WebSocket(pages.find(page=>page.type==='page').webSocketDebuggerUrl);
@@ -59,10 +60,12 @@ try {
     if(result.exceptionDetails)throw Error(result.exceptionDetails.text);
     return result.result.value;
   };
-  await call('Page.navigate',{url:`http://127.0.0.1:${port}/?lite=1`});
+  await call('Page.navigate',{url:privateUrl});
   await until(async()=>await evaluate('!!window.RiruruStudio').catch(()=>false));
   const diagnostics=await evaluate('window.RiruruStudio.diagnostics()');
   if(!diagnostics || diagnostics.humanoidBones<10 || diagnostics.frames<1) throw Error('Avatar did not render a humanoid frame.');
+  if(await evaluate(`!document.querySelector('#orchid-studio').open && !document.querySelector('#orchid-nav').hidden`) )
+    throw Error('Compact studio navigation covers the avatar while the editor is closed.');
   await call('Performance.enable');
   const metrics=async()=>Object.fromEntries((await call('Performance.getMetrics')).metrics.map(row=>[row.name,row.value]));
   const before=await metrics();
@@ -85,6 +88,7 @@ try {
     [...document.querySelectorAll('#orchid-nav button')].find(button=>button.textContent==='Wardrobe').click();
     return true;
   })()`);
+  await until(async()=>await evaluate(`!document.querySelector('#orchid-nav').hidden`).catch(()=>false),3000);
   await until(async()=>await evaluate(`[...document.querySelectorAll('#orchid-studio button')].some(button=>button.textContent==='Crimson Orchid formal dress')`).catch(()=>false),10000);
   await evaluate(`[...document.querySelectorAll('#orchid-studio button')].find(button=>button.textContent==='Crimson Orchid formal dress').click()`);
   await until(async()=>await evaluate(`window.RiruruStudio.getParts().some(part=>part.wardrobe==='formal'&&part.visible)`).catch(()=>false),10000);
@@ -129,6 +133,20 @@ try {
   await until(async()=>await evaluate(`window.RiruruStudio.getStage().motion==='walk'`).catch(()=>false),10000);
   await evaluate(`dispatchEvent(new CustomEvent('riruru:hud',{detail:{status:'Ready',companion:{activity:{active:false}}}}))`);
   await until(async()=>await evaluate(`window.RiruruStudio.getStage().motion==='idle'`).catch(()=>false),10000);
+  const savedRoom=await evaluate(`(async()=>{
+    const response=await fetch('/studio/assets/ginkgo-barrette.glb');
+    if(!response.ok)throw Error('Room test GLB unavailable');
+    const file=new File([await response.blob()],'local-room.glb',{type:'model/gltf-binary'});
+    await RiruruStudio.importEnvironment(file);
+    await RiruruStudio.saveEnvironment();
+    RiruruStudio.clearEnvironment();
+    if(RiruruStudio.worldSnapshot())throw Error('Room did not clear');
+    const restored=await RiruruStudio.restoreEnvironment();
+    await RiruruStudio.forgetEnvironment();
+    RiruruStudio.clearEnvironment();
+    return restored.name==='local-room.glb';
+  })()`);
+  if(!savedRoom)throw Error('Saved room did not restore.');
   await evaluate(`(()=>{
     const input=document.querySelector('#local-image');
     const bytes=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR9sAAAAASUVORK5CYII='),c=>c.charCodeAt(0));
@@ -146,7 +164,7 @@ try {
   if(mediaSample.frames!==0) throw Error('Avatar kept rendering behind local media.');
   await evaluate(`document.querySelector('#show-avatar').click()`);
   await until(async()=>await evaluate(`window.RiruruStudio.diagnostics().frames>${mediaFrameAfter}`).catch(()=>false),10000);
-  console.log(JSON.stringify({result:'passed',humanoidBones:diagnostics.humanoidBones,triangles:diagnostics.triangles,sample,mediaSample,wardrobe:'formal mesh replaces original',card:'export, malformed import, valid import, undo and reload passed',activity:'walk, speech hold, resume, disable passed with synthetic HUD events',screenshot:output}));
+  console.log(JSON.stringify({result:'passed',humanoidBones:diagnostics.humanoidBones,triangles:diagnostics.triangles,sample,mediaSample,wardrobe:'formal mesh replaces original',card:'export, malformed import, valid import, undo and reload passed',activity:'walk, speech hold, resume, disable passed with synthetic HUD events',room:'import, save, clear, restore, forget passed',screenshot:output}));
 } catch(error) { failed=error; console.error(error); }
 finally {
   if(ws) ws.close();

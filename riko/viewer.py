@@ -9,14 +9,16 @@ No page open? The clip plays on your speakers instead.
 """
 import json
 import base64
+import hmac
 import shutil
+import socket
 import sys
 import threading
 import time
 from functools import partial
+from http.cookies import SimpleCookie, CookieError
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlsplit
-from urllib.request import Request, urlopen
+from urllib.parse import parse_qs, urlencode, urlsplit
 from uuid import uuid4
 
 import sounddevice as sd
@@ -98,19 +100,59 @@ def status(value, emotion=None):
 
 
 class _Handler(SimpleHTTPRequestHandler):
+    def end_headers(self):
+        self.send_header('Referrer-Policy', 'no-referrer')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        super().end_headers()
+
     def _local_host(self):
         port = self.server.server_port
         return self.headers.get("Host") in {f"127.0.0.1:{port}", f"localhost:{port}"}
+
+    def _local_origin(self):
+        origin = self.headers.get('Origin')
+        port = self.server.server_port
+        return origin is None or origin in {f'http://127.0.0.1:{port}', f'http://localhost:{port}'}
+
+    def _authorized(self):
+        token = getattr(self.server, 'session_token', None)
+        if token is None:  # Ephemeral diagnostic servers do not expose the real companion.
+            return True
+        try:
+            cookie = SimpleCookie(self.headers.get('Cookie', ''))
+            supplied = cookie['riruru_session'].value
+        except (CookieError, KeyError):
+            return False
+        return hmac.compare_digest(supplied, token)
+
+    def _claim_session(self, route):
+        token = getattr(self.server, 'session_token', None)
+        query = parse_qs(route.query)
+        supplied = query.pop('session', [None])[0]
+        if not token or not supplied or not hmac.compare_digest(supplied, token):
+            return self._send(b'Use the private viewer link printed by Riruru.', 'text/plain', 403)
+        clean_query = urlencode([(key, value) for key, values in query.items() for value in values])
+        location = route.path + (('?' + clean_query) if clean_query else '')
+        self.send_response(303)
+        self.send_header('Location', location)
+        self.send_header('Set-Cookie', f'riruru_session={token}; HttpOnly; SameSite=Strict; Path=/')
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Content-Length', '0')
+        self.end_headers()
 
     def do_GET(self):
         global _page_last_seen
         if not self._local_host():
             return self._send(b"{}", "application/json", 403)
-        if self.path == "/studio-session":
-            token = getattr(self.server, "preview_token", None)
-            if token and self.headers.get("X-Riruru-Desktop") == "1" and not self.headers.get("Origin"):
-                return self._send(token.encode(), "text/plain")
-            return self._send(b"", "text/plain", 404)
+        route = urlsplit(self.path)
+        if route.path in {'/', '/index.html'} and getattr(self.server, 'session_token', None):
+            if 'session' in parse_qs(route.query):
+                return self._claim_session(route)
+        # The static directory also holds VRMs, clothing and studio bundles. It
+        # belongs to the same private session as the control API.
+        if not self._authorized() or not self._local_origin():
+            return self._send(b'{"error":"Use the local companion controls."}',
+                              'application/json', 403)
         if self.path == "/hud":
             with _display_lock:
                 state = {"display": _display, "status": _status, "emotion": _emotion,
@@ -201,6 +243,9 @@ class _Handler(SimpleHTTPRequestHandler):
         global _audio_owner
         if not self._local_host():
             return self._send(b"{}", "application/json", 403)
+        if not self._authorized():
+            return self._send(b'{"error":"Open the private viewer link printed by Riruru."}',
+                              'application/json', 403)
         if self.path.startswith("/api/"):
             origins = {f"http://127.0.0.1:{self.server.server_port}",
                        f"http://localhost:{self.server.server_port}"}
@@ -321,13 +366,6 @@ class _Handler(SimpleHTTPRequestHandler):
                 return self._send(json.dumps(data).encode(), "application/json")
             except (ValueError, OSError, TypeError, RuntimeError) as exc:
                 return self._send(json.dumps({"error": str(exc)}).encode(), "application/json", 400)
-        if self.path == "/studio-session":
-            token = getattr(self.server, "preview_token", None)
-            if not token or self.headers.get("Origin") or self.headers.get("X-Riruru-Desktop") != token:
-                return self._send(b"", "text/plain", 403)
-            self._send(b"", "text/plain", 200)
-            self.server.shutdown()
-            return
         if self.path == "/vision":
             origins = {f"http://127.0.0.1:{self.server.server_port}",
                        f"http://localhost:{self.server.server_port}"}
@@ -355,6 +393,9 @@ class _Handler(SimpleHTTPRequestHandler):
             return self._send(json.dumps({"answer": result}).encode(), "application/json")
         route = urlsplit(self.path)
         if route.path == "/done":
+            if not self._local_origin() or not self.headers.get('Origin'):
+                return self._send(b'{"error":"Use the local companion controls."}',
+                                  'application/json', 403)
             params = parse_qs(route.query)
             clip_id = params.get("id", [None])[0]
             state = params.get("state", [None])[0]
@@ -379,26 +420,25 @@ class _Handler(SimpleHTTPRequestHandler):
         pass  # keep the terminal readable
 
 
+class _ViewerServer(ThreadingHTTPServer):
+    # Winsock's SO_REUSEADDR permits a second process to bind an occupied port.
+    # The viewer must own its loopback port exclusively for its private session.
+    allow_reuse_address = False
+
+    def server_bind(self):
+        if sys.platform == 'win32' and hasattr(socket, 'SO_EXCLUSIVEADDRUSE'):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 def _server(model):
     global _avatar
     _avatar = ROOT / model
     if not _avatar.exists():
         sys.exit(f"[setup] Avatar not found: {_avatar}. Check vrm_model in character_config.yaml.")
-    return ThreadingHTTPServer((HOST, PORT), partial(_Handler, directory=str(ROOT / "client")))
-
-
-def _handoff_preview():
-    """Let the voice companion inherit its own standalone preview's localhost origin."""
-    url = f"http://{HOST}:{PORT}/studio-session"
-    try:
-        with urlopen(Request(url, headers={"X-Riruru-Desktop": "1"}), timeout=1.5) as reply:
-            token = reply.read(33).decode("ascii")
-        if len(token) != 32 or any(c not in "0123456789abcdef" for c in token):
-            return False
-        with urlopen(Request(url, method="POST", headers={"X-Riruru-Desktop": token}), timeout=1.5) as reply:
-            return reply.status == 200
-    except (OSError, ValueError):
-        return False
+    server = _ViewerServer((HOST, PORT), partial(_Handler, directory=str(ROOT / "client")))
+    server.session_token = uuid4().hex
+    return server
 
 
 def serve_studio(open_browser=True):
@@ -412,10 +452,9 @@ def serve_studio(open_browser=True):
     except OSError:
         sys.exit(f"[studio] Port {PORT} is in use. If Riruru is running, open http://{HOST}:{PORT}/?lite=1")
     with server:
-        server.preview_token = uuid4().hex
         status("Studio preview")
         runtime.configure({"runtime_mode": "studio"})
-        url = f"http://{HOST}:{PORT}/?lite=1"
+        url = f"http://{HOST}:{PORT}/?lite=1&session={server.session_token}"
         print(f"[studio] {url}  (Ctrl+C to stop)", flush=True)
         if open_browser:
             webbrowser.open(url)
@@ -429,19 +468,11 @@ def start(cfg):
     try:
         server = _server(cfg["vrm_model"])
     except OSError:
-        if not _handoff_preview():
-            sys.exit(f"[setup] Port {PORT} is busy. Close the other service or change PORT in riko/viewer.py.")
-        for attempt in range(20):
-            try:
-                server = _server(cfg["vrm_model"])
-                break
-            except OSError:
-                if attempt == 19:
-                    sys.exit(f"[setup] Port {PORT} is still busy after closing the preview.")
-                time.sleep(.05)
+        sys.exit(f"[setup] Port {PORT} is busy. Stop the standalone studio with Ctrl+C before starting Riruru, or close the other service using that port.")
     threading.Thread(target=server.serve_forever, daemon=True).start()
     print(f"[viewer] avatar: {cfg['vrm_model']}")
-    print(f"[viewer] avatar page: http://{HOST}:{PORT}  (open it, then click once)")
+    print('[viewer] Open the private avatar URL printed below, then click once.')
+    return server.session_token
 
 
 def _wait_for_state(clip, states, timeout, interrupt):
@@ -492,8 +523,8 @@ def play(wav_path, interrupt=None):
     if (interrupt is not None and interrupt.is_set()) or runtime.interrupt.is_set():
         return
     if time.monotonic() - _page_last_seen >= 5:
-        print(f"[viewer] avatar page is not requesting audio. Open http://{HOST}:{PORT}/?lite=1 "
-              "and click Greet Riruru; playing on speakers for now")
+        print('[viewer] avatar page is not requesting audio. Open the private avatar URL '
+              'printed at startup and click Greet Riruru; playing on speakers for now')
     else:
         print("[viewer] avatar audio playback did not complete; playing on speakers")
     data, sample_rate = sf.read(wav_path)

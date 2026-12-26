@@ -11,6 +11,7 @@ TABLES = {
     'learning': ('learning_preferences', 'learning_history', 'learning_feedback'),
     'profiles': ('character_profiles',),
     'reminders': ('reminders',),
+    'projects': ('project_tasks', 'projects'),
 }
 
 

@@ -8,7 +8,7 @@ from time import monotonic
 from openai import APIConnectionError, APIStatusError, OpenAI
 
 from riko.config import ROOT, need_key
-from riko import actions, behavior, browser, cognitive, companion, desktop, emotions, files, info, memory, messaging, plugins, system_settings, tasks, web, youtube
+from riko import actions, behavior, browser, cognitive, companion, desktop, emotions, files, info, memory, messaging, plugins, projects, system_settings, tasks, web, youtube
 
 # Groq's OpenAI-compatible endpoint.
 # If you ever switch back to real OpenAI: use "https://api.openai.com/v1"
@@ -205,6 +205,7 @@ def _respond(user_text, cfg):
         lambda: browser.reply(user_text),
         lambda: messaging.reply(user_text),
         lambda: system_settings.reply(user_text),
+        lambda: projects.reply(user_text),
         lambda: tasks.reply(user_text, cfg, lambda messages: _complete(cfg, messages),
                             lambda text: _summarize_page(text, cfg)),
         lambda: files.reply(user_text, lambda text: _summarize_page(text, cfg)),
