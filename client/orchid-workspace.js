@@ -25,6 +25,12 @@ export function buildWorkspace({panel,body,status,select,source,vrm,settings,sta
       body:has(#orchid-studio:not([open])) #behavior-studio{bottom:105px!important;width:max-content!important;max-width:calc(100vw - 16px)!important}
       #start{bottom:calc(36dvh + 70px);z-index:65}
     }
+    @media(max-width:480px){
+      #classic-motion-bar{flex-wrap:wrap!important;overflow-x:hidden!important;justify-content:center;gap:4px;padding:4px 6px}
+      #classic-motion-bar button{padding:5px 7px!important;font-size:12px}
+      #orchid-studio{bottom:76px!important;max-height:calc(36dvh - 24px)!important}
+      body:has(#orchid-studio:not([open])) #start{bottom:86px}
+    }
   `;document.head.append(style);
   // In a compact window, show the character first and keep editing one tap away.
   if (matchMedia('(max-width:900px), (max-height:600px)').matches) panel.open=false;

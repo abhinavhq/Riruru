@@ -6,6 +6,7 @@ This is a narrow baseline for the existing local Math Studio engine. It is not a
 
 - `evals/paragon-v1.json` is a versioned six-case fixture covering exact fractions, decimal representation, precedence, negative powers, division by zero and rejection of executable text.
 - `tools/paragon_eval.py` runs only the built-in exact arithmetic engine. It compares actual output to fixture expectations, scores failures as failures, records per-case elapsed time, a UTC timestamp, Python version, commit revision, dirty-worktree flag and manifest SHA-256. It does not read production memory, call a model or use the network. It writes a result only with explicit `--output`.
+- Veritas continuation: the official manifest ID is bound to its canonical fixture content. Custom cases use a `test-` ID and cannot impersonate the official six-case run. Reports also record the Math engine source SHA-256; this is local traceability, not a cryptographic signature of the whole application.
 - `tests/test_paragon_eval.py` verifies the bundled fixture, failure scoring, manifest validation and explicit persistence.
 
 ## Actual result

@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT))
 from riko import math_engine  # noqa: E402
 
 MANIFEST = ROOT / 'evals' / 'paragon-v1.json'
+OFFICIAL_FIXTURE_SHA256 = '2780401c05f2346fae4dac93e3f9bd7a0b9e205f9d3233f0069ceafeed737995'
 
 
 def _revision():
@@ -40,8 +41,20 @@ def run(manifest=MANIFEST):
     """Evaluate only built-in arithmetic fixtures; never use personal data or a model."""
     manifest_bytes = Path(manifest).read_bytes()
     spec = json.loads(manifest_bytes.decode('utf-8'))
-    if spec.get('version') != 1 or spec.get('id') != 'paragon-math-v1':
+    if not isinstance(spec, dict) or spec.get('version') != 1 or not isinstance(spec.get('id'), str):
         raise ValueError('Unsupported evaluation manifest.')
+    canonical = json.dumps(spec, sort_keys=True, separators=(',', ':'), ensure_ascii=False).encode('utf-8')
+    fixture_hash = hashlib.sha256(canonical).hexdigest()
+    official = spec['id'] == 'paragon-math-v1'
+    if official and fixture_hash != OFFICIAL_FIXTURE_SHA256:
+        raise ValueError('Official evaluation fixture was modified; use a new test ID.')
+    if not official and not spec['id'].startswith('test-'):
+        raise ValueError('Custom evaluations must use a test- ID.')
+    threshold = spec.get('threshold')
+    if isinstance(threshold, bool) or not isinstance(threshold, (int, float)) or not 0 <= threshold <= 1:
+        raise ValueError('Evaluation threshold must be between 0 and 1.')
+    if not isinstance(spec.get('capability'), str):
+        raise ValueError('Evaluation capability must be text.')
     cases = spec.get('cases')
     if not isinstance(cases, list) or not 1 <= len(cases) <= 100:
         raise ValueError('Evaluation must contain 1–100 cases.')
@@ -74,11 +87,13 @@ def run(manifest=MANIFEST):
             'capability': spec['capability'], 'run_at_utc': datetime.now(timezone.utc).isoformat(),
             'revision': _revision(), 'dirty_worktree': _dirty(),
             'manifest_sha256': hashlib.sha256(manifest_bytes).hexdigest(),
+            'fixture_sha256': fixture_hash, 'official_fixture': official,
+            'source_sha256': hashlib.sha256(Path(math_engine.__file__).read_bytes()).hexdigest(),
             'python': sys.version.split()[0],
             'isolated': True, 'external_provider': False,
             'cases': results, 'passed': passed, 'total': len(results),
-            'score': passed / len(results), 'threshold': spec['threshold'],
-            'accepted': passed / len(results) >= spec['threshold']}
+            'score': passed / len(results), 'threshold': threshold,
+            'accepted': passed / len(results) >= threshold}
 
 
 def save(report, destination):

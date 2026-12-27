@@ -1,5 +1,9 @@
 # Exact next Elysium task
 
+Omega Prime next task: continue from the remaining verified defects and release gates. The narrow Crimson Orchid motion-bar overflow is repaired and visually checked at 375 × 760; full suites passed 181 Python and 25 studio JavaScript tests. Real voice timing, integrated-GPU performance, asset rights and physical acceptance remain open. See [Omega Prime progress](OMEGA_PRIME_PROGRESS.md).
+
+Veritas next task: close the asset-rights and physical acceptance release blockers. Independent HTTP negative tests, official-evaluation fixture substitution checks and a short visible Crimson Orchid Face/Walk/Idle journey passed; the later Omega Prime mobile motion-bar repair also passed visually. Full suites passed 181 Python and 25 studio JavaScript tests. `main.py --doctor` passed core checks, while `tools/stable_gate.py` exited 1 for known blockers. See [Veritas progress](VERITAS_PROGRESS.md).
+
 Eternity Prime next task: inventory every persistent Riruru store, then design encrypted, explicit backup and isolated restore preview. The first SQLite-only snapshot/verify tool passed three disposable-data tests; full suites passed 178 Python and 25 studio JavaScript tests. No personal database backup or restore was performed. See [Eternity Prime progress](ETERNITY_PRIME_PROGRESS.md).
 
 Paragon next task: expand the isolated evaluation runner beyond its six deterministic Math Studio cases to a bounded user-facing workflow, then compare saved runs. The first manifest passed 6/6, full suites passed 175 Python and 25 studio JavaScript tests, and the worktree was dirty; no AI, voice, avatar or hardware certification follows from this. See [Paragon baseline](PARAGON_BASELINE.md).

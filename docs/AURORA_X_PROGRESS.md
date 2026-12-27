@@ -25,6 +25,8 @@ The speech controller kept the prior clip's timed viseme list and current clip I
 
 No real voice, facial animation, lip synchronization quality, frame rate, CPU/GPU load or physical microphone result was measured. The tests use mocked browser audio and local server paths. No new asset or dependency was added. Asset rights and hardware acceptance remain open.
 
+Later Veritas follow-up: launching the studio outside command isolation made the private viewer reachable in the in-app browser. Crimson Orchid rendered and Face/Walk/Idle controls responded in a short visual check. This resolves the earlier tool-session reachability problem for that check; it does not verify real speech, lip timing or sustained graphics performance. See [Veritas progress](VERITAS_PROGRESS.md).
+
 ## Next task
 
 Diagnose why the local studio listener was unreachable in this tool session, then inspect Crimson Orchid in the actual viewer and test one real voice clip through Stop, completion and the next clip. Capture before/after images and timing only after that path works. Continue the wider Aurora X roadmap from verified defects, not the presence of UI controls.
