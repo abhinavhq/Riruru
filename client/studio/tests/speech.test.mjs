@@ -65,3 +65,35 @@ test('interrupt during pending play never reports the stale clip as playing', as
     assert.ok(scheduled>=1,'polling must continue after an interrupted play');
   }finally{Object.assign(globalThis,original);}
 });
+
+test('completed speech clears timed mouth cues and cannot finish again after interruption', async()=>{
+  const original={fetch:globalThis.fetch,setTimeout:globalThis.setTimeout,addEventListener:globalThis.addEventListener,AudioContext:globalThis.AudioContext};
+  const reports=[];
+  const voice={paused:true,addEventListener(){},pause(){this.paused=true;},async play(){this.paused=false;}};
+  try{
+    globalThis.addEventListener=()=>{};
+    globalThis.setTimeout=()=>0;
+    globalThis.AudioContext=class{
+      currentTime=0;sampleRate=48000;destination={};state='running';
+      async resume(){}
+      createAnalyser(){return{fftSize:1024,frequencyBinCount:512,connect(){},getFloatTimeDomainData(a){a.fill(0);},getByteFrequencyData(a){a.fill(0);}};}
+      createMediaElementSource(){return{connect(){}};}
+    };
+    globalThis.fetch=async url=>{
+      if(url==='/next')return{ok:true,json:async()=>({audio:'audio/test.wav',id:'test',visemes:[{start:0,end:1,name:'aa'}]})};
+      if(String(url).startsWith('/done?'))reports.push(new URL(url,'http://localhost').searchParams.get('state'));
+      return{ok:true,json:async()=>({})};
+    };
+    const button={};
+    const speech=connectSpeech(voice,button,{greet(){},interrupt(){}},{state:'Listening'});
+    await button.onclick();
+    for(let i=0;!reports.includes('playing')&&i<10;i++)await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(speech.diagnostics().mode,'provider-timestamps');
+    voice.onended();
+    assert.equal(speech.diagnostics().mode,'audio-envelope-formant-fallback');
+    speech.stop();
+    voice.onended();
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(reports,['playing','finished']);
+  }finally{Object.assign(globalThis,original);}
+});

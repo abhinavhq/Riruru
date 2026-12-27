@@ -36,7 +36,13 @@ The [Riruru 3.0 implementation tracker](docs/riruru-3-roadmap.md) records phase-
 
 **Project Elysium (Riruru 4.0):** Phase 1 is underway. The [master roadmap](docs/ELYSIUM_MASTER_ROADMAP.md), [progress report](docs/ELYSIUM_PROGRESS.md) and [exact next task](docs/NEXT_TASK.md) track the sequential build and its open acceptance criteria.
 
-The current local regression checkpoint passed **155 Python tests** and **24 studio JavaScript tests**. The read-only doctor check passed its dependency, configuration, avatar, database and memory checks. The configured avatar and two outfit choices rendered in a visible in-app browser, but voice/lip sync, native desktop, microphone/speaker and graphics performance still need verification. See the [Chronos Infinity progress report](docs/CHRONOS_INFINITY_PROGRESS.md).
+The current local regression checkpoint passed **178 Python tests**, **25 studio JavaScript tests**, the JavaScript syntax check, and the studio build. Math Studio calculates bounded exact arithmetic and saves verified JSON only when requested. Developer Studio searches local source with file and line references and prepares exact-text Python or Markdown edits for a separate Apply action. Python syntax and file hashes are checked; project-specific tests still need to be run after any applied edit. The configured avatar and two outfit choices rendered in an earlier visible in-app browser check, but voice/lip sync, native desktop, microphone/speaker and graphics performance still need verification. See the [Elysium Infinite progress report](docs/ELYSIUM_INFINITE_PROGRESS.md).
+
+Ascension's first repair closes an engineering-history erasure gap: clearing that history now revokes prepared source edits, including through the local Privacy API. See the [Ascension progress report](docs/ASCENSION_PROGRESS.md) for verification and remaining limits.
+
+Infinity OS now has a small local Workspace for Math Studio, Developer Studio and Memory. Its selected tool survives a browser reload, and submitted searches cover bounded local records from those tools. It runs inside the existing Companion viewer; see the [Infinity OS progress report](docs/INFINITY_OS_PROGRESS.md) for tested journeys and limits.
+
+Paragon adds a six-case offline Math Studio evaluation with explicit result persistence; it is a narrow quality baseline, not an AI or hardware certification. Eternity Prime adds an explicit, unencrypted SQLite memory snapshot and verification command. It does not yet back up every Riruru store or restore data. See the [Paragon baseline](docs/PARAGON_BASELINE.md) and [Eternity Prime progress](docs/ETERNITY_PRIME_PROGRESS.md).
 
 **Nexus 5.1 status:** an optional paired phone dashboard now has a small [versioned Connect Protocol seed](docs/CONNECT_PROTOCOL.md) for health, state and bounded chat/stop commands. Android, browser extensions, WebSocket synchronization and a public SDK are not implemented; see the [Nexus Phase A report](docs/NEXUS_REPORT.md).
 
@@ -234,7 +240,7 @@ uv sync --extra companion --extra desktop
 | Windows speech | Installed female Windows voice; `--tts windows` |
 | Kokoro local speech | Install the optional package and model files as described in the [voice guide](docs/voice-engine-scope.md); `--tts kokoro` |
 | Edge speech | Companion extra; `--tts edge` |
-| Cerebras chat | `CEREBRAS_API_KEY` |
+| Cerebras chat | `llm_provider: cerebras`, `CEREBRAS_API_KEY`, optional `cerebras_model` and `cerebras_fallback_models` |
 | Cartesia speech | `CARTESIA_API_KEY`, `CARTESIA_VOICE_ID`; `--tts cartesia` |
 | Fish Audio speech | `FISH_API_KEY`, Fish settings in YAML; `--tts fish` |
 | GPT-SoVITS speech | Separately running local server, reference audio and YAML settings; `--tts sovits` |
@@ -246,6 +252,8 @@ uv sync --extra companion --extra desktop
 | Mate Engine | Installed application, `RIRURU_MATE_ENGINE_EXE`, `--mate-engine` |
 
 Provider model IDs and availability are configurable. Use IDs supported by your account. Voice cloning requires suitable reference audio and rights to use it; a custom anime voice is not bundled.
+
+Set `llm_provider` explicitly to `groq`, `openai`, `cerebras`, `gemini`, or `ollama` to keep chat on that provider. When omitted, the earlier automatic key-based selection remains available. A spare provider key will not override an explicit choice. The [Quantum progress report](docs/QUANTUM_PROGRESS.md) records mocked routing tests; live provider access and pricing were not verified.
 
 ### Offline AI mode
 
@@ -291,7 +299,7 @@ Optional real-browser integration check, from the project root with Edge install
 uv run --isolated --no-project --python 3.12 --with playwright python tools/verify_companion_browser.py
 ```
 
-The current local run passed **155 Python tests** and **24 studio JavaScript tests**. A visible in-app browser rendered the configured avatar, switched gothic and formal outfits and showed the Walk pose; it did not verify audio or lip sync. The earlier headless Edge check exercised export/reimport and other controls, but it predates the latest changes. External API routes, messaging and system-changing actions are mocked in unit tests; physical devices and account-specific integrations need their own checks.
+The current local run passed **172 Python tests**, **24 studio JavaScript tests**, `node --check client/companion.js`, and `npm run build` in `client/studio`. Math Studio's calculation and explicit local JSON save were verified in a visible browser. Developer Studio's index, search, diff preview, Apply and history were verified in a visible browser using a disposable file that was removed afterward. A visible in-app browser rendered the configured avatar, switched gothic and formal outfits and showed the Walk pose; it did not verify audio or lip sync. External API routes, messaging and system-changing actions are mocked in unit tests; physical devices and account-specific integrations need their own checks.
 
 ## Troubleshooting
 

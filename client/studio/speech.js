@@ -1,7 +1,7 @@
 // The Python companion supplies the audio. Analyser bands also work with externally driven visemes.
 export function connectSpeech(voice, button, performance, hud) {
   let context, analyser, samples, spectrum;
-  let polling = false, lastPeak = 0.05, external = null, timings = [], currentId=null, cancelledId=null, stopRevision=0;
+  let polling = false, lastPeak = 0.05, external = null, timings = [], currentId=null, cancelledId=null, stopRevision=0, clipRevision=0;
   let liveEnd = 0, liveReset, liveNodes = [];
   const pageId = crypto.randomUUID();
   const quiet = { level: 0, aa: 0, ee: 0, ih: 0, oh: 0, ou: 0 };
@@ -38,19 +38,27 @@ export function connectSpeech(voice, button, performance, hud) {
         node.onended = () => {liveNodes = liveNodes.filter(x => x !== node);node.disconnect();};
       }
       if (audio && id!==cancelledId) {
+        const clip=++clipRevision;
+        let completed=false;
         currentId=id;
         timings=Array.isArray(cues)?cues.filter(c=>Number.isFinite(c.start)&&Number.isFinite(c.end)&&c.start>=0&&c.end>c.start&&['aa','ee','ih','oh','ou','closed'].includes(c.name)):[];
-        voice.onended = () => report(id, 'finished');
-        voice.onerror = () => report(id, 'failed');
+        const complete=state=>{
+          if (completed || clip!==clipRevision) return;
+          completed=true;
+          timings=[];currentId=null;external=null;
+          void report(id,state);
+        };
+        voice.onended = () => complete('finished');
+        voice.onerror = () => complete('failed');
         voice.src = audio;
         try {
           await voice.play();
           if (revision !== stopRevision || id === cancelledId) {
             voice.pause();
-            await report(id, 'failed');
+            complete('failed');
           } else await report(id, 'playing');
         } catch {
-          await report(id, 'failed');
+          complete('failed');
         }
       }
       button.textContent = 'Audio ready · Greet Riruru';
@@ -114,11 +122,12 @@ export function connectSpeech(voice, button, performance, hud) {
     external.level ||= Math.max(...Object.values(external));
   }
   function stop(){
-    stopRevision++;
+    stopRevision++;clipRevision++;
     performance.interrupt();
     cancelledId=currentId;external=null;timings=[];
     voice.pause();
     if (currentId) void report(currentId, 'failed');
+    currentId=null;
     for(const node of liveNodes){try{node.stop();}catch{}}
     liveNodes=[];liveEnd=0;
   }

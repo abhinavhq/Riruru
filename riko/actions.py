@@ -103,6 +103,7 @@ def reply(user_text, summarize=None):
                   "  Create project Riruru | Add project task Check readme to Riruru\n"
                   "  Set project task 1 operation inspect project file README.md | Run project task 1\n"
                   "  Resume project task 1 | Project report Riruru\n"
+                  "  Calculate (1/3 + 1/6) * 12 | Math Studio in companion tools\n"
                   "  Open Spotify | Volume down | New tab | Show emotions\n"
                   "  Open wikipedia.org | Scrape https://example.com")
             return "I can check your laptop, open apps, remember notes, set timers, and use the web. The terminal has examples, senpai."

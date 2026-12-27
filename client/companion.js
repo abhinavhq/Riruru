@@ -10,12 +10,26 @@ export function setupCompanion(dock) {
       <button>Send</button></form>
     <div class="companion-actions"><button id="stop-speech">Stop speech</button><button id="pause-mic">Pause mic</button></div>
     <p id="control-result" role="status"></p><div id="conversation" aria-live="polite" aria-label="Conversation"></div>
+    <details open><summary>Workspace</summary><p>Switch between existing local tools. Search runs only when you submit it and reads saved calculations, project source and saved facts on this PC.</p>
+      <nav id="workspace-nav" aria-label="Local applications"></nav>
+      <form id="workspace-search-form"><label>Search this workspace<input name="query" minlength="2" maxlength="80" required></label><button>Search local records</button></form>
+      <button type="button" id="workspace-stop" disabled>Cancel search</button><div id="workspace-results" aria-live="polite"></div></details>
+    <details data-workspace-app="math"><summary>Math Studio</summary><p>Exact arithmetic for numbers, parentheses, +, -, *, / and whole-number powers. This does not solve equations or evaluate code.</p>
+      <form id="math-form"><label>Expression<input name="expression" maxlength="160" required placeholder="(1/3 + 1/6) * 12"></label><button>Calculate and verify</button></form>
+      <output id="math-result" aria-live="polite"></output><button type="button" id="math-export" disabled>Save result JSON on this PC</button></details>
+    <details data-workspace-app="developer"><summary>Developer Studio</summary><p>Search local project source. Exact text edits need a diff preview and a separate Apply click. Python syntax is checked; run project tests after editing.</p>
+      <button type="button" id="repo-index">Index project</button><output id="repo-index-result"></output>
+      <form id="repo-search-form"><label>Find source text<input name="query" minlength="2" maxlength="80" required></label><button>Search</button></form><div id="repo-search-result"></div>
+      <form id="repo-edit-form"><label>Project file (.py or .md)<input name="path" maxlength="180" required placeholder="riko/example.py"></label>
+      <label>Exact old text<textarea name="old" maxlength="500" required></textarea></label><label>New text<textarea name="new" maxlength="500"></textarea></label><button>Preview diff</button></form>
+      <pre id="repo-diff"></pre><div class="companion-actions"><button type="button" id="repo-apply" disabled>Apply reviewed change</button><button type="button" id="repo-cancel" disabled>Cancel change</button></div>
+      <button type="button" id="repo-history">Show change history</button><div id="repo-history-result"></div></details>
     <details><summary>Avatar activity</summary><p>Optional fictional poses using Riruru's existing motions. Automatic schedule: stand 06–11, walk 11–17, sit otherwise (local time). No background simulation.</p>
       <label>Pose<select id="activity-pose"><option value="">No activity</option><option value="standing">Standing</option><option value="walking">Walking</option><option value="sitting">Sitting</option></select></label>
       <button type="button" id="activity-apply">Apply pose</button>
       <label><input type="checkbox" id="activity-automatic">Automatic local-time poses</label>
       <button type="button" id="activity-refresh">Refresh activity</button><output id="activity-status"></output></details>
-    <details><summary>Memory</summary><button id="refresh-memory">Refresh memories</button><div id="memory-list"></div></details>
+    <details data-workspace-app="memory"><summary>Memory</summary><button id="refresh-memory">Refresh memories</button><div id="memory-list"></div></details>
     <details><summary>Response learning</summary><p>Only choices you save affect future replies. Feedback is recorded locally for review; it does not train the AI.</p>
       <label>Reply length<select id="learn-length"><option value="">No preference</option><option value="brief">Brief</option><option value="detailed">Detailed</option></select></label>
       <label>How to address you<select id="learn-address"><option value="">No preference</option><option value="neutral">No pet name</option><option value="senpai">Occasional senpai</option></select></label>
@@ -35,6 +49,8 @@ export function setupCompanion(dock) {
       <button type="button" data-erase="learning">Erase response learning</button>
       <button type="button" data-erase="reminders">Erase reminders</button>
       <button type="button" data-erase="projects">Erase project workspaces</button>
+      <button type="button" data-erase="math-exports">Erase saved math results</button>
+      <button type="button" data-erase="engineering">Erase engineering change history</button>
       <button type="button" data-erase="voice-references">Erase voice reference recordings</button>
       <button type="button" id="erase-browser-data">Erase browser looks and wearables</button>
     </details>
@@ -113,6 +129,13 @@ export function setupCompanion(dock) {
   #companion-controls #memory-list>div{display:flex;justify-content:space-between;gap:8px;margin:8px 0}
   #companion-controls #memory-list span{overflow-wrap:anywhere}
   #companion-controls #hardware-reading{white-space:pre-wrap}
+  #companion-controls #math-result{white-space:pre-wrap;overflow-wrap:anywhere}
+  #companion-controls textarea{font:inherit;color:inherit;background:#2e2732;border:1px solid #675164;border-radius:6px;padding:7px;min-width:0}
+  #companion-controls #repo-diff{white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto}
+  #companion-controls #workspace-nav{display:flex;flex-wrap:wrap;gap:6px}
+  #companion-controls #workspace-nav button[aria-pressed=true]{border-color:#e6a5c0;background:#56364b}
+  #companion-controls #workspace-results{max-height:220px;overflow:auto;overflow-wrap:anywhere}
+  #companion-controls #workspace-results button{display:block;width:100%;text-align:left;margin:5px 0}
   #companion-controls .companion-actions{display:flex;gap:8px}
   #companion-controls #control-result{color:#ecbaca;white-space:pre-wrap}`;
   document.head.append(css);
@@ -152,10 +175,150 @@ export function setupCompanion(dock) {
     await call('/api/chat', { text });
     result.textContent = 'Message queued.';
   }
+  const workspaceKey = 'riruru.workspace.active.v1';
+  const workspacePanels = new Map([...panel.querySelectorAll('[data-workspace-app]')].map(item => [item.dataset.workspaceApp, item]));
+  const workspaceNav = panel.querySelector('#workspace-nav');
+  function selectWorkspace(id, persist = true) {
+    if (!workspacePanels.has(id)) return;
+    for (const [name, section] of workspacePanels) section.open = name === id;
+    for (const button of workspaceNav.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.dataset.app === id));
+    if (persist) localStorage.setItem(workspaceKey, id);
+    if (id === 'memory') panel.querySelector('#refresh-memory').click();
+  }
+  void run(async () => {
+    const registry = await call('/api/workspace/apps', {});
+    for (const app of registry.applications) {
+      if (!workspacePanels.has(app.id)) continue;
+      const button = document.createElement('button');
+      button.type = 'button'; button.dataset.app = app.id; button.textContent = app.name;
+      button.setAttribute('aria-pressed', 'false');
+      button.onclick = () => selectWorkspace(app.id);
+      workspaceNav.append(button);
+    }
+    const saved = localStorage.getItem(workspaceKey);
+    if (workspacePanels.has(saved)) selectWorkspace(saved, false);
+  });
+  let workspaceSearch = null;
+  panel.querySelector('#workspace-search-form').onsubmit = e => {
+    e.preventDefault();
+    if (workspaceSearch) workspaceSearch.abort();
+    const controller = new AbortController(); workspaceSearch = controller;
+    const target = panel.querySelector('#workspace-results');
+    const stop = panel.querySelector('#workspace-stop');
+    target.textContent = 'Searching local records…'; stop.disabled = false;
+    const query = e.target.elements.query.value;
+    void (async () => {
+      try {
+        const response = await fetch('/api/workspace/search', {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({query}), signal:controller.signal
+        });
+        const found = await response.json();
+        if (!response.ok) throw Error(found.error || 'Search failed.');
+        if (workspaceSearch !== controller) return;
+        target.replaceChildren();
+        for (const match of found.matches) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = `${match.app} · ${match.source}: ${match.preview}`;
+          button.onclick = () => {
+            selectWorkspace(match.app);
+            if (match.app === 'math' && match.expression) panel.querySelector('#math-form [name=expression]').value = match.expression;
+            if (match.app === 'developer') panel.querySelector('#repo-search-form [name=query]').value = query;
+          };
+          target.append(button);
+        }
+        if (!found.matches.length) target.textContent = 'No match in these bounded local records.';
+      } catch (error) {
+        if (error.name !== 'AbortError') target.textContent = error.message;
+      } finally {
+        if (workspaceSearch === controller) { workspaceSearch = null; stop.disabled = true; }
+      }
+    })();
+  };
+  panel.querySelector('#workspace-stop').onclick = () => {
+    if (workspaceSearch) workspaceSearch.abort();
+    workspaceSearch = null;
+    panel.querySelector('#workspace-stop').disabled = true;
+    panel.querySelector('#workspace-results').textContent = 'Search canceled.';
+  };
   panel.querySelector('#chat-form').onsubmit = e => {
     e.preventDefault();
     void run(async () => { await send(e.target.elements.text.value); e.target.reset(); });
   };
+  let mathReport = null;
+  panel.querySelector('#math-form').onsubmit = e => {
+    e.preventDefault();
+    const output = panel.querySelector('#math-result'), download = panel.querySelector('#math-export');
+    mathReport = null; download.disabled = true; output.textContent = '';
+    void run(async () => {
+      const report = await call('/api/math', {expression:e.target.elements.expression.value});
+      mathReport = report;
+      output.textContent = `${report.expression} = ${report.exact}\nApproximation: ${report.approximate}\n${report.method}.\n${report.limitations}`;
+      download.disabled = false;
+    });
+  };
+  panel.querySelector('#math-export').onclick = () => void run(async () => {
+    if (!mathReport) return;
+    const saved = await call('/api/math/export', {expression:mathReport.expression});
+    result.textContent = `Verified JSON saved to ${saved.path}`;
+  });
+  let repositoryToken = null;
+  const repositoryDiff = panel.querySelector('#repo-diff');
+  function resetRepositoryPreview() {
+    repositoryToken = null;
+    panel.querySelector('#repo-apply').disabled = true;
+    panel.querySelector('#repo-cancel').disabled = true;
+  }
+  panel.querySelector('#repo-index').onclick = () => void run(async () => {
+    const index = await call('/api/repository/index', {});
+    panel.querySelector('#repo-index-result').textContent = `${index.files} text files, ${index.pythonSymbols} Python symbols. ${index.limits}`;
+  });
+  panel.querySelector('#repo-search-form').onsubmit = e => {
+    e.preventDefault();
+    void run(async () => {
+      const found = await call('/api/repository/search', {query:e.target.elements.query.value});
+      const target = panel.querySelector('#repo-search-result');
+      target.replaceChildren();
+      for (const match of found.matches) {
+        const row = document.createElement('p');
+        row.textContent = `${match.source} — ${match.line}`;
+        target.append(row);
+      }
+      if (!found.matches.length) target.textContent = 'No source match in the bounded index.';
+      if (found.truncated) target.append(document.createTextNode(' Showing the first 30 matches.'));
+    });
+  };
+  panel.querySelector('#repo-edit-form').onsubmit = e => {
+    e.preventDefault();
+    void run(async () => {
+      if (repositoryToken) await call('/api/repository/cancel', {token:repositoryToken});
+      resetRepositoryPreview(); repositoryDiff.textContent = '';
+      const parts = e.target.elements;
+      const preview = await call('/api/repository/preview', {path:parts.path.value, old:parts.old.value, new:parts.new.value});
+      repositoryToken = preview.token;
+      repositoryDiff.textContent = preview.diff;
+      panel.querySelector('#repo-apply').disabled = false;
+      panel.querySelector('#repo-cancel').disabled = false;
+      result.textContent = `Review the diff for ${preview.path}. No file has changed yet.`;
+    });
+  };
+  panel.querySelector('#repo-apply').onclick = () => void run(async () => {
+    if (!repositoryToken) return;
+    let applied;
+    try { applied = await call('/api/repository/apply', {token:repositoryToken}); }
+    finally { resetRepositoryPreview(); }
+    result.textContent = `Saved ${applied.path}; hash verified. Run relevant tests.`;
+  });
+  panel.querySelector('#repo-cancel').onclick = () => void run(async () => {
+    if (repositoryToken) await call('/api/repository/cancel', {token:repositoryToken});
+    resetRepositoryPreview(); repositoryDiff.textContent = 'Change canceled.';
+  });
+  panel.querySelector('#repo-history').onclick = () => void run(async () => {
+    const found = await call('/api/repository/history', {});
+    panel.querySelector('#repo-history-result').textContent = found.changes.map(change =>
+      `#${change.id} ${change.status}: ${change.path} (${change.created})`).join('\n') || 'No local change history.';
+  });
   panel.querySelector('#stop-speech').onclick = () => void run(async () => {
     dispatchEvent(new Event('riruru:interrupt'));
     document.querySelector('#voice').pause(); await call('/api/interrupt', {});
@@ -228,7 +391,7 @@ export function setupCompanion(dock) {
   async function refreshPrivacy() {
     const data = await call('/api/privacy');
     panel.querySelector('#store-transcripts').checked = data.transcriptsEnabled;
-    privacyStatus.textContent = `Conversations: ${data.counts.conversations}; memories: ${data.counts.memories}; learning records: ${data.counts.learning}; saved personality profiles: ${data.counts.profiles}; reminders: ${data.counts.reminders}; project records: ${data.counts.projects}; avatar activity saved: ${data.activitySaved ? 'yes' : 'no'}; voice recordings: ${data.voiceReferences}. Microphone ${data.microphonePaused ? 'paused' : 'active'}. AI: ${data.offlineAI ? 'local Ollama/Whisper/voice' : 'configured providers'}. Restart with --offline-ai to select local AI; explicit website commands may still use the network.`;
+    privacyStatus.textContent = `Conversations: ${data.counts.conversations}; memories: ${data.counts.memories}; learning records: ${data.counts.learning}; saved personality profiles: ${data.counts.profiles}; reminders: ${data.counts.reminders}; project records: ${data.counts.projects}; engineering changes: ${data.counts.engineering}; saved math results: ${data.mathExports}; avatar activity saved: ${data.activitySaved ? 'yes' : 'no'}; voice recordings: ${data.voiceReferences}. Microphone ${data.microphonePaused ? 'paused' : 'active'}. AI: ${data.offlineAI ? 'local Ollama/Whisper/voice' : 'configured providers'}. Restart with --offline-ai to select local AI; explicit website commands may still use the network.`;
   }
   panel.querySelector('#refresh-privacy').onclick = () => void run(refreshPrivacy);
   panel.querySelector('#save-transcripts').onclick = () => void run(async () => {
@@ -242,6 +405,11 @@ export function setupCompanion(dock) {
     const category = button.dataset.erase;
     if (!confirm(`Permanently erase Riruru ${category.replace('-', ' ')} stored on this PC?`)) return;
     await call('/api/privacy/erase', { category });
+    if (category === 'engineering') {
+      resetRepositoryPreview();
+      repositoryDiff.textContent = 'Change previews revoked with engineering history.';
+      panel.querySelector('#repo-history-result').textContent = 'No local change history.';
+    }
     await refreshPrivacy();
     if (category === 'activity') await refreshActivity();
     if (category === 'learning') await refreshLearning();

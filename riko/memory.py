@@ -46,6 +46,11 @@ def _database():
                     owner_session TEXT NOT NULL DEFAULT '', owner_pid INTEGER NOT NULL DEFAULT 0,
                     owner_started REAL NOT NULL DEFAULT 0, updated TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS engineering_changes (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT NOT NULL,
+                    old_hash TEXT NOT NULL, new_hash TEXT NOT NULL,
+                    status TEXT NOT NULL, created TEXT NOT NULL
+                );
             """)
             if not any(row[1] == "source" for row in connection.execute("PRAGMA table_info(facts)")):
                 connection.execute("ALTER TABLE facts ADD COLUMN source TEXT NOT NULL DEFAULT 'legacy-unknown'")

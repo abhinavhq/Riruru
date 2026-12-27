@@ -12,6 +12,7 @@ TABLES = {
     'profiles': ('character_profiles',),
     'reminders': ('reminders',),
     'projects': ('project_tasks', 'projects'),
+    'engineering': ('engineering_changes',),
 }
 
 
@@ -31,6 +32,7 @@ def status():
     from riko import activity
     return {
         'counts': _counts(),
+        'mathExports': len(list((ROOT / '.riruru' / 'math-exports').glob('math-*.json'))),
         'activitySaved': activity.STATE.exists(),
         'voiceReferences': len(list((ROOT / '.riruru' / 'reference-audio').glob('*.wav'))),
         'transcriptsEnabled': cognitive.options(runtime.snapshot()['settings'].get('cognitive'))['store_transcripts'],
@@ -41,7 +43,7 @@ def status():
 
 
 def erase(category):
-    if category not in {*TABLES, 'voice-references', 'activity'}:
+    if category not in {*TABLES, 'voice-references', 'activity', 'math-exports'}:
         raise ValueError('Choose a supported data category.')
     if category == 'activity':
         from riko import activity
@@ -51,6 +53,12 @@ def erase(category):
         for path in folder.glob('*.wav'):
             path.unlink()
         runtime.settings({'reference_id': ''})
+    elif category == 'math-exports':
+        for path in (ROOT / '.riruru' / 'math-exports').glob('math-*.json'):
+            path.unlink()
+    elif category == 'engineering':
+        from riko import repository
+        repository.erase_history()
     else:
         if memory.DATABASE.exists():
             with closing(sqlite3.connect(memory.DATABASE, timeout=4)) as db, db:

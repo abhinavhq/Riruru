@@ -291,6 +291,28 @@ class _Handler(SimpleHTTPRequestHandler):
                         raise ValueError("Start main.py --lite or --text --viewer to use chat.")
                     runtime.submit(body.get("text"))
                     data = {"queued": True}
+                elif self.path == "/api/math":
+                    from riko import math_engine
+                    data = math_engine.calculate(body.get("expression"))
+                elif self.path == "/api/math/export":
+                    from riko import math_engine
+                    data = math_engine.save(body.get("expression"))
+                elif self.path.startswith('/api/repository/'):
+                    from riko import repository
+                    if self.path == '/api/repository/index': data = repository.index()
+                    elif self.path == '/api/repository/search': data = repository.search(body.get('query'))
+                    elif self.path == '/api/repository/preview':
+                        data = repository.preview(body.get('path'), body.get('old'), body.get('new'))
+                    elif self.path == '/api/repository/apply': data = repository.apply(body.get('token'))
+                    elif self.path == '/api/repository/cancel': data = repository.cancel(body.get('token'))
+                    elif self.path == '/api/repository/history': data = {'changes': repository.history()}
+                    else: raise ValueError('Unknown repository action.')
+                elif self.path == '/api/workspace/apps':
+                    from riko import workspace
+                    data = workspace.applications()
+                elif self.path == '/api/workspace/search':
+                    from riko import workspace
+                    data = workspace.search(body.get('query'), body.get('apps'))
                 elif self.path == "/api/announce":
                     text = body.get("text")
                     if not isinstance(text, str) or len(text) > 4000:
@@ -409,12 +431,15 @@ class _Handler(SimpleHTTPRequestHandler):
         return self._send(b"{}", "application/json", 404)
 
     def _send(self, body, content_type, status_code=200):
-        self.send_response(status_code)
-        self.send_header("Content-Type", content_type)
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(status_code)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
+            pass  # The browser left before the response was delivered.
 
     def log_message(self, *args):
         pass  # keep the terminal readable

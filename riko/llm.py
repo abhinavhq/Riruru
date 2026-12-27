@@ -8,7 +8,7 @@ from time import monotonic
 from openai import APIConnectionError, APIStatusError, OpenAI
 
 from riko.config import ROOT, need_key
-from riko import actions, behavior, browser, cognitive, companion, desktop, emotions, files, info, memory, messaging, plugins, projects, system_settings, tasks, web, youtube
+from riko import actions, behavior, browser, cognitive, companion, desktop, emotions, files, info, math_engine, memory, messaging, plugins, projects, system_settings, tasks, web, youtube
 
 # Groq's OpenAI-compatible endpoint.
 # If you ever switch back to real OpenAI: use "https://api.openai.com/v1"
@@ -36,6 +36,25 @@ _cooldown = {}
 _latency = {}
 
 
+def _provider_candidates(cfg):
+    """Respect an explicit chat provider; keep legacy auto selection when unset."""
+    selected = cfg.get('llm_provider') or 'auto'
+    if selected not in {'auto', 'groq', 'openai', 'cerebras', 'gemini', 'ollama'}:
+        raise ValueError('Choose a supported chat provider.')
+    if selected in {'gemini', 'ollama'}:
+        return []
+    if selected == 'cerebras':
+        names = [cfg.get('cerebras_model', 'gpt-oss-120b'), *cfg.get('cerebras_fallback_models', [])]
+        return [('cerebras', name) for name in dict.fromkeys(names)]
+    provider = 'openai' if selected == 'openai' else 'groq'
+    models = [(provider, name) for name in dict.fromkeys([cfg['model'], *cfg.get('fallback_models', [])])]
+    if selected == 'auto' and os.getenv('CEREBRAS_API_KEY'):
+        models.insert(0, ('cerebras', cfg.get('cerebras_model', 'gpt-oss-120b')))
+        if not os.getenv('OPENAI_API_KEY'):
+            models = models[:1]
+    return models
+
+
 def _complete(cfg, messages):
     if cfg.get('offline_ai') and cfg.get('llm_provider') != 'ollama':
         from riko.offline_ai import require_local
@@ -53,15 +72,11 @@ def _complete(cfg, messages):
             response.raise_for_status()
             return response.json()["message"]["content"].strip()
     if cfg.get("llm_provider") == "gemini" or (
+        (cfg.get('llm_provider') or 'auto') == 'auto' and
         os.getenv("GEMINI_API_KEY") and not (os.getenv("OPENAI_API_KEY") or os.getenv("CEREBRAS_API_KEY"))
     ):
         return _gemini_complete(cfg, messages)
-    provider = "openai" if cfg.get("llm_provider") == "openai" else "groq"
-    models = [(provider, name) for name in dict.fromkeys([cfg["model"], *cfg.get("fallback_models", [])])]
-    if os.getenv("CEREBRAS_API_KEY"):
-        models.insert(0, ("cerebras", cfg.get("cerebras_model", "gpt-oss-120b")))
-        if not os.getenv("OPENAI_API_KEY"):
-            models = models[:1]
+    models = _provider_candidates(cfg)
     failure = None
     models.sort(key=lambda key: _latency.get(key, float("inf")))
     for provider, model in models:
@@ -150,20 +165,29 @@ def check(cfg):
     """Fail fast if the key is missing or the model is a known-retired Groq ID."""
     # This project stores the LLM key under OPENAI_API_KEY in .env / config.yaml.
     # With a gsk_... key it's a Groq key — the SDK just passes it through.
-    if cfg.get("llm_provider") == "ollama":
+    provider = cfg.get('llm_provider') or 'auto'
+    if provider not in {'auto', 'groq', 'openai', 'cerebras', 'gemini', 'ollama'}:
+        raise SystemExit('Choose llm_provider: groq, openai, cerebras, gemini, or ollama.')
+    if provider == "ollama":
         if not cfg.get("ollama_model"):
             raise SystemExit("Set ollama_model to your installed Ollama text model.")
         print("[setup] Local Ollama chat enabled.")
         return
-    if os.getenv("CEREBRAS_API_KEY"):
+    if provider == 'cerebras':
+        need_key('CEREBRAS_API_KEY', 'Cerebras chat')
+    elif provider == 'gemini':
+        need_key('GEMINI_API_KEY', 'Gemini chat')
+    elif provider in {'groq', 'openai'}:
+        need_key('OPENAI_API_KEY', f'{provider} chat, model {cfg["model"]}')
+    elif os.getenv("CEREBRAS_API_KEY"):
         print("[setup] Cerebras chat enabled.")
-    elif os.getenv("GEMINI_API_KEY") and (cfg.get("llm_provider") == "gemini" or not os.getenv("OPENAI_API_KEY")):
+    elif os.getenv("GEMINI_API_KEY") and not os.getenv("OPENAI_API_KEY"):
         print("[setup] Gemini chat enabled.")
     else:
         need_key("OPENAI_API_KEY", f"the LLM, model {cfg['model']}")
 
     model = str(cfg.get("model", "")).strip().lower()
-    if model in _RETIRED_GROQ_MODELS:
+    if (provider == 'groq' or (provider == 'auto' and os.getenv('OPENAI_API_KEY'))) and model in _RETIRED_GROQ_MODELS:
         raise SystemExit(
             f"[llm] model '{cfg['model']}' was retired by Groq on 2026-08-16.\n"
             f"      Set model: to 'openai/gpt-oss-120b' in config.yaml and try again."
@@ -205,6 +229,7 @@ def _respond(user_text, cfg):
         lambda: browser.reply(user_text),
         lambda: messaging.reply(user_text),
         lambda: system_settings.reply(user_text),
+        lambda: math_engine.reply(user_text),
         lambda: projects.reply(user_text),
         lambda: tasks.reply(user_text, cfg, lambda messages: _complete(cfg, messages),
                             lambda text: _summarize_page(text, cfg)),
