@@ -39,6 +39,12 @@ class CommandTests(unittest.TestCase):
             history = json.loads((Path(folder) / "history.json").read_text())
             self.assertEqual(history[-1]["content"], "Hi!")
 
+    def test_task_manager_tabs_are_not_web_searches(self):
+        for command in ('can click on users', 'open performance and check it'):
+            with self.subTest(command=command):
+                answer = desktop.reply(command)
+                self.assertIn("can't inspect or switch", answer)
+
     def test_notes_memory_and_reminders(self):
         with TemporaryDirectory() as folder, patch.object(memory, "DATABASE", Path(folder) / "memory.db"), \
                 patch.object(actions, "NOTES", Path(folder) / "notes.txt"), patch.object(actions, "_notes_written", []):

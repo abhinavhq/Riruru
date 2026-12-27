@@ -32,6 +32,15 @@ class CognitiveTests(unittest.TestCase):
             result=cognitive.parse(json.dumps(bad))
             self.assertEqual(result[1],'confusion');self.assertFalse(result[0].startswith('{'))
 
+    def test_array_envelope_never_reads_protocol_aloud(self):
+        wrapped=[{'emotion':'curiosity','intensity':.4,'gesture':'none','gaze':'user'}, packet('Please try the Users tab.')]
+        speech,emotion,_=cognitive.parse(json.dumps(wrapped))
+        self.assertEqual((speech,emotion),('Please try the Users tab.','joy'))
+        for malformed in ([{'speech':'unvalidated'}], [packet(),packet()]):
+            speech,emotion,_=cognitive.parse(json.dumps(malformed))
+            self.assertEqual(emotion,'confusion')
+            self.assertFalse(speech.startswith('['))
+
     def test_mixed_dimensions_alternatives_and_ambiguity(self):
         for message in ["I'm happy but exhausted","I'm proud but insecure","I'm frustrated but hopeful"]:
             found=behavior.recognize(message)

@@ -181,7 +181,9 @@ def _brightness(delta):
 
 
 def reply(text):
-    command = re.sub(r"^(?:please |(?:can|could|would) you )", "", text.strip(), flags=re.I).casefold().rstrip(" .?!")
+    command = re.sub(r"^(?:please |(?:can|could|would) you |can )", "", text.strip(), flags=re.I).casefold().rstrip(" .?!")
+    if re.fullmatch(r"(?:open|show|click(?: on)?) (?:the )?(?:users|performance|processes|details|startup apps|services)(?: tab)?(?: and check it)?", command):
+        return "I can open Task Manager, but I can't inspect or switch its tabs from this voice command yet, senpai."
     command = {
         "increase volume": "volume up", "decrease volume": "volume down", "turn up the volume": "volume up",
         "increase the volume": "volume up", "decrease the volume": "volume down",

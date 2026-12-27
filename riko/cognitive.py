@@ -250,8 +250,18 @@ def parse(text):
     source=text.strip()
     if source.startswith('```'):
         source=re.sub(r'^```(?:json)?\s*|\s*```$','',source)
-    if source.startswith('{'):
+    if source.startswith('{') or re.match(r'^\[\s*[\[{]',source):
         try:
+            if source.startswith('['):
+                items=json.loads(source)
+                # Some providers prepend a small animation directive to the
+                # requested response. Never send that protocol text to TTS.
+                if not isinstance(items,list) or len(items)>4:
+                    raise ValueError('Invalid response envelope')
+                complete=[item for item in items if isinstance(item,dict) and 'speech' in item]
+                if len(complete)!=1:
+                    raise ValueError('Expected one speech response')
+                source=json.dumps(complete[0])
             packet=Response.model_validate_json(source)
             data=packet.model_dump()
             animation=data['animation']

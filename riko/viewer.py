@@ -529,11 +529,13 @@ def play(wav_path, interrupt=None):
             _clip = clip
         try:
             if _wait_for_state(clip, {"claimed", "playing", "finished", "failed"}, 1.25, interrupt) != "queued":
-                state = _wait_for_state(clip, {"playing", "finished", "failed"}, 2.5, interrupt)
+                # Loading a WAV and resuming a browser audio context can take
+                # longer on integrated graphics or a busy first launch.
+                state = _wait_for_state(clip, {"playing", "finished", "failed"}, 8, interrupt)
             else:
                 state = "queued"
             if state == "playing":
-                state = _wait_for_state(clip, {"finished", "failed"}, duration + 2, interrupt)
+                state = _wait_for_state(clip, {"finished", "failed"}, duration + 5, interrupt)
             if state == "finished":
                 return
             if state in {"claimed", "playing"}:

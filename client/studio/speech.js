@@ -49,7 +49,11 @@ export function connectSpeech(voice, button, performance, hud) {
           void report(id,state);
         };
         voice.onended = () => complete('finished');
-        voice.onerror = () => complete('failed');
+        voice.onerror = () => {
+          console.warn('Riruru avatar audio could not play', voice.error?.message || voice.error?.code);
+          button.textContent = 'Avatar audio failed · Retry audio';
+          complete('failed');
+        };
         voice.src = audio;
         try {
           await voice.play();
@@ -57,11 +61,13 @@ export function connectSpeech(voice, button, performance, hud) {
             voice.pause();
             complete('failed');
           } else await report(id, 'playing');
-        } catch {
+        } catch (error) {
+          console.warn('Riruru avatar audio playback was blocked', error);
+          button.textContent = 'Avatar audio blocked · Retry audio';
           complete('failed');
         }
       }
-      button.textContent = 'Audio ready · Greet Riruru';
+      if (!audio) button.textContent = 'Audio ready · Greet Riruru';
     } catch {
       button.textContent = 'Connecting audio…';
       nextDelay = 1500;
@@ -84,7 +90,8 @@ export function connectSpeech(voice, button, performance, hud) {
         spectrum = new Uint8Array(analyser.frequencyBinCount);
       }
       await context.resume();
-      await fetch('/api/audio-claim', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:pageId})});
+      const claim = await fetch('/api/audio-claim', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:pageId})});
+      if (!claim.ok) throw new Error(`Audio claim failed (${claim.status})`);
     } catch {
       button.textContent = 'Retry audio';
       return;

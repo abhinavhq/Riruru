@@ -1,5 +1,11 @@
 # Riruru
 
+**Optional Freefall Windows handoff:** Riruru can send an explicit text task
+to an installed Freefall Windows client in dry-run, guide, or app-scoped
+background mode. Say `Freefall status` for availability. This is an optional
+external integration; Windows client installation, consent, and model setup
+are separate. See [Freefall integration](docs/FREEFALL_INTEGRATION.md).
+
 **An expressive 3D anime companion with voice conversation, a customizable VRM avatar and Windows assistant tools.**
 
 Riruru combines a Python companion backend with a local browser character studio. Talk to her using **Hey Riruru**, type in companion tools, customize her appearance, and export the selected character as VRM or GLB.
@@ -68,6 +74,7 @@ Paragon adds a six-case offline Math Studio evaluation with explicit result pers
 | Web tools | Search, website-name resolution, browser selection, public-page reading/scraping, controlled-site interaction and YouTube controls |
 | Personal tools | Notes, SQLite memory, timers, reminders, document reading, supported file operations, undo and morning briefings |
 | Windows tools | Supported app launchers, media shortcuts, volume/brightness settings, hardware readings and optional login startup |
+| Freefall bridge | Explicit text handoff to an installed Freefall Windows client; dry run, guide, or app-scoped background mode with Freefall's own consent and safety checks |
 | Optional integrations | Gemini Live audio/search, local Ollama chat/vision/semantic memory, messaging, phone dashboard, floating desktop window and WebXR |
 | Privacy controls | Pause the microphone, keep transcript storage off by default, inspect and erase local data, and authorize camera or screen capture per session |
 

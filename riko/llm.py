@@ -8,7 +8,7 @@ from time import monotonic
 from openai import APIConnectionError, APIStatusError, OpenAI
 
 from riko.config import ROOT, need_key
-from riko import actions, behavior, browser, cognitive, companion, desktop, emotions, files, info, math_engine, memory, messaging, plugins, projects, system_settings, tasks, web, youtube
+from riko import actions, behavior, browser, cognitive, companion, desktop, emotions, files, freefall_bridge, info, math_engine, memory, messaging, plugins, projects, system_settings, tasks, web, youtube
 
 # Groq's OpenAI-compatible endpoint.
 # If you ever switch back to real OpenAI: use "https://api.openai.com/v1"
@@ -222,6 +222,9 @@ def _respond(user_text, cfg):
     from riko import senses
     grounded=senses.reply(user_text)
     if grounded:return grounded,'neutral'
+    freefall_answer = freefall_bridge.reply(user_text)
+    if freefall_answer is not None:
+        return freefall_answer, 'neutral'
     preview = emotions.command(user_text)
     if preview:
         return preview
