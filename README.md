@@ -1,10 +1,11 @@
 # Riruru
 
-**Optional Freefall Windows handoff:** Riruru can send an explicit text task
-to an installed Freefall Windows client in dry-run, guide, or app-scoped
-background mode. Say `Freefall status` for availability. This is an optional
-external integration; Windows client installation, consent, and model setup
-are separate. See [Freefall integration](docs/FREEFALL_INTEGRATION.md).
+**Optional Freefall handoff:** Riruru can send an explicit text task to an
+installed Freefall Windows client in dry-run, guide, or app-scoped background
+mode. An isolated Freefall Python install can run full-screen dry runs and
+explicitly confirmed live tasks without the Windows client. Say
+`Freefall status` for availability. Installation,
+consent, and model setup are separate. See [Freefall integration](docs/FREEFALL_INTEGRATION.md).
 
 **An expressive 3D anime companion with voice conversation, a customizable VRM avatar and Windows assistant tools.**
 
@@ -42,7 +43,7 @@ The [Riruru 3.0 implementation tracker](docs/riruru-3-roadmap.md) records phase-
 
 **Project Elysium (Riruru 4.0):** Phase 1 is underway. The [master roadmap](docs/ELYSIUM_MASTER_ROADMAP.md), [progress report](docs/ELYSIUM_PROGRESS.md) and [exact next task](docs/NEXT_TASK.md) track the sequential build and its open acceptance criteria.
 
-The current local regression checkpoint passed **181 Python tests**, **25 studio JavaScript tests**, the JavaScript syntax check, and the studio build. Math Studio calculates bounded exact arithmetic and saves verified JSON only when requested. Developer Studio searches local source with file and line references and prepares exact-text Python or Markdown edits for a separate Apply action. Python syntax and file hashes are checked; project-specific tests still need to be run after any applied edit. The configured avatar and two outfit choices rendered in an earlier visible in-app browser check, but voice/lip sync, native desktop, microphone/speaker and graphics performance still need verification. See the [Elysium Infinite progress report](docs/ELYSIUM_INFINITE_PROGRESS.md).
+The current local regression checkpoint passed **192 Python tests**, **25 studio JavaScript tests**, the JavaScript syntax check, and the studio build. Math Studio calculates bounded exact arithmetic and saves verified JSON only when requested. Developer Studio searches local source with file and line references and prepares exact-text Python or Markdown edits for a separate Apply action. Python syntax and file hashes are checked; project-specific tests still need to be run after any applied edit. The configured avatar and two outfit choices rendered in an earlier visible in-app browser check, but voice/lip sync, native desktop, microphone/speaker and graphics performance still need verification. See the [Elysium Infinite progress report](docs/ELYSIUM_INFINITE_PROGRESS.md).
 
 Ascension's first repair closes an engineering-history erasure gap: clearing that history now revokes prepared source edits, including through the local Privacy API. See the [Ascension progress report](docs/ASCENSION_PROGRESS.md) for verification and remaining limits.
 
@@ -74,7 +75,7 @@ Paragon adds a six-case offline Math Studio evaluation with explicit result pers
 | Web tools | Search, website-name resolution, browser selection, public-page reading/scraping, controlled-site interaction and YouTube controls |
 | Personal tools | Notes, SQLite memory, timers, reminders, document reading, supported file operations, undo and morning briefings |
 | Windows tools | Supported app launchers, media shortcuts, volume/brightness settings, hardware readings and optional login startup |
-| Freefall bridge | Explicit text handoff to an installed Freefall Windows client; dry run, guide, or app-scoped background mode with Freefall's own consent and safety checks |
+| Freefall bridge | Explicit text handoff to the Freefall Windows client; source Python fallback for full-screen dry runs and confirmed live tasks, with Freefall's safety checks |
 | Optional integrations | Gemini Live audio/search, local Ollama chat/vision/semantic memory, messaging, phone dashboard, floating desktop window and WebXR |
 | Privacy controls | Pause the microphone, keep transcript storage off by default, inspect and erase local data, and authorize camera or screen capture per session |
 

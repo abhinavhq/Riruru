@@ -9,6 +9,7 @@ riruru-face-profile.*
 .riruru-browser/
 client/audio/
 .venv/
+.freefall-venv/
 __pycache__/
 .riruru/
 models/kokoro/
